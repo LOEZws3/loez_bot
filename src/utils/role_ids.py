@@ -1,29 +1,26 @@
 """
-Утилита для работы с уникальными ID ролей.
-ID хранятся в roles_status.json (поле "id").
-Свободные ID — в data/system/free_role_ids.json.
+Утилита для работы с уникальными ID ролей (ЭТАП 3: ID принадлежат флуду).
+ID хранятся в roles_status.json флуда (поле "id").
+Свободные ID — в data/flood_personal/{chat_id}/system/free_role_ids.json.
 """
 
 import os
-import json
 import logging
-from config import DATA_DIR
+
+from config import get_flood_system_dir
+from utils.parsers import load_json, save_json
 
 logger = logging.getLogger(__name__)
 
-FREE_IDS_FILE = os.path.join(DATA_DIR, 'system', 'free_role_ids.json')
+
+def free_ids_file(chat_id: int = None) -> str:
+    return os.path.join(get_flood_system_dir(chat_id), 'free_role_ids.json')
 
 
-def load_free_ids() -> list:
+def load_free_ids(chat_id: int = None) -> list:
     """Загружает список свободных ID."""
     try:
-        os.makedirs(os.path.dirname(FREE_IDS_FILE), exist_ok=True)
-        if not os.path.exists(FREE_IDS_FILE):
-            with open(FREE_IDS_FILE, 'w', encoding='utf-8') as f:
-                json.dump([], f)
-            return []
-        with open(FREE_IDS_FILE, 'r', encoding='utf-8') as f:
-            data = json.load(f)
+        data = load_json(free_ids_file(chat_id), default=[])
         if not isinstance(data, list):
             return []
         return sorted([int(x) for x in data if isinstance(x, (int, str)) and str(x).isdigit()])
@@ -32,27 +29,20 @@ def load_free_ids() -> list:
         return []
 
 
-def save_free_ids(ids: list) -> bool:
-    """Сохраняет список свободных ID."""
-    try:
-        os.makedirs(os.path.dirname(FREE_IDS_FILE), exist_ok=True)
-        with open(FREE_IDS_FILE, 'w', encoding='utf-8') as f:
-            json.dump(sorted(ids), f, ensure_ascii=False, indent=2)
-        return True
-    except Exception as e:
-        logger.error(f"Ошибка сохранения free_role_ids.json: {e}")
-        return False
+def save_free_ids(ids: list, chat_id: int = None) -> bool:
+    """Сохраняет список свободных ID (атомарно)."""
+    return save_json(free_ids_file(chat_id), sorted(ids))
 
 
-def get_next_id(roles_status: dict) -> int:
+def get_next_id(roles_status: dict, chat_id: int = None) -> int:
     """
     Возвращает следующий доступный ID.
     Сначала из free_role_ids, иначе max+1.
     """
-    free = load_free_ids()
+    free = load_free_ids(chat_id)
     if free:
         next_id = free.pop(0)
-        save_free_ids(free)
+        save_free_ids(free, chat_id)
         return next_id
 
     # Ищем максимальный ID среди ролей
@@ -65,18 +55,18 @@ def get_next_id(roles_status: dict) -> int:
     return max_id + 1
 
 
-def add_free_id(role_id: int) -> bool:
+def add_free_id(role_id: int, chat_id: int = None) -> bool:
     """Добавляет ID в список свободных."""
     if not isinstance(role_id, int) or role_id <= 0:
         return False
-    free = load_free_ids()
+    free = load_free_ids(chat_id)
     if role_id not in free:
         free.append(role_id)
-        return save_free_ids(free)
+        return save_free_ids(free, chat_id)
     return True
 
 
-def get_stats(roles_status: dict) -> dict:
+def get_stats(roles_status: dict, chat_id: int = None) -> dict:
     """Возвращает статистику по ID."""
     used_ids = []
     missing_id = 0
@@ -90,7 +80,7 @@ def get_stats(roles_status: dict) -> dict:
         else:
             missing_id += 1
 
-    free_ids = load_free_ids()
+    free_ids = load_free_ids(chat_id)
 
     return {
         'total_roles': len(roles_status),

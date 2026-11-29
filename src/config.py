@@ -2,6 +2,8 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 
+from flood_context import get_current_flood
+
 # Загружаем переменные из .env
 load_dotenv()
 
@@ -49,29 +51,101 @@ LOG_FORMAT = '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 # --- База данных ---
 DATABASE_PATH = os.getenv('DATABASE_PATH', str(SRC_PATH / 'bot.db'))
 
-# --- Пути к файлам данных (JSON — ОСНОВНЫЕ) ---
-USERS_FILE_JSON = os.path.join(DATA_DIR, 'users', 'users.json')
-ADMINS_FILE_JSON = os.path.join(DATA_DIR, 'admins', 'admins.json')
+# ============================================================
+# 🆕 ЭТАП 3: МУЛЬТИФЛУД-СТРУКТУРА
+# ============================================================
+# data/
+# ├── system/                 ← ДВИЖОК (глобально, main.py/proxy_manager.py)
+# ├── general_flood_info/     ← ЮЗЕР (общее для всех флудов)
+# └── flood_personal/{chat_id} ← ФЛУД (уникальное для каждого чата)
+
+GENERAL_FLOOD_INFO_DIR = os.path.join(DATA_DIR, 'general_flood_info')
+FLOOD_PERSONAL_DIR = os.path.join(DATA_DIR, 'flood_personal')
+FLOODS_REGISTRY_FILE = os.path.join(DATA_DIR, 'system', 'floods.json')
+
+# --- Глобальные (общие для всех флудов) файлы ---
+USERS_GLOBAL_FILE = os.path.join(GENERAL_FLOOD_INFO_DIR, 'users_global.json')
+ADMINS_GLOBAL_FILE = os.path.join(GENERAL_FLOOD_INFO_DIR, 'admins_global.json')
+SYSTEM_SETTINGS_GLOBAL_FILE = os.path.join(GENERAL_FLOOD_INFO_DIR, 'system_settings.json')
+ALIASES_GLOBAL_FILE = os.path.join(GENERAL_FLOOD_INFO_DIR, 'aliases.json')
+UNSUBSCRIBED_GLOBAL_FILE = os.path.join(GENERAL_FLOOD_INFO_DIR, 'unsubscribed_calls.json')
+USERS_HISTORY_GLOBAL_DIR = os.path.join(GENERAL_FLOOD_INFO_DIR, 'users_history')
+
+# --- Движковые папки (main.py / proxy_manager.py — не трогаем пути) ---
+ENGINE_TTS_DIR = os.path.join(DATA_DIR, 'system', 'tts')
+
+
+def resolve_chat_id(chat_id=None):
+    """
+    Определяет chat_id флуда:
+      1. явно переданный chat_id;
+      2. текущий флуд из контекста (middleware);
+      3. GENERAL_CHAT_ID.
+    """
+    if chat_id is not None:
+        return chat_id
+    ctx = get_current_flood()
+    if ctx is not None:
+        return ctx
+    return GENERAL_CHAT_ID
+
+
+def get_flood_dir(chat_id: int = None) -> str:
+    """
+    Путь к папке конкретного флуда: data/flood_personal/{chat_id}/
+    Если chat_id не передан — берётся контекст (middleware) или GENERAL_CHAT_ID.
+    """
+    flood_id = resolve_chat_id(chat_id)
+    return os.path.join(FLOOD_PERSONAL_DIR, str(flood_id))
+
+
+def get_flood_system_dir(chat_id: int = None) -> str:
+    """Путь к системной подпапке флуда: data/flood_personal/{chat_id}/system/"""
+    return os.path.join(get_flood_dir(chat_id), 'system')
+
+
+def ensure_flood_dirs(chat_id: int = None) -> str:
+    """
+    Создаёт папки флуда (если их ещё нет) и возвращает путь к папке флуда.
+    Идемпотентно: повторный вызов ничего не ломает.
+    """
+    flood_dir = get_flood_dir(chat_id)
+    os.makedirs(flood_dir, exist_ok=True)
+    os.makedirs(os.path.join(flood_dir, 'system'), exist_ok=True)
+    return flood_dir
+
+
+# ============================================================
+# ⚠️ DEPRECATED: старые плоские пути (до ЭТАПА 3)
+# ============================================================
+# Пока оставлены и смотрят на СТАРЫЕ пути, чтобы бот не сломался
+# между этапами A и C. parsers.py и утилиты будут переведены
+# на новые константы в этапах C/D. После миграции — удалить.
+
+# --- Пути к файлам данных (JSON) ---
+USERS_FILE_JSON = os.path.join(DATA_DIR, 'users', 'users.json')          # DEPRECATED
+ADMINS_FILE_JSON = os.path.join(DATA_DIR, 'admins', 'admins.json')       # DEPRECATED
 
 # --- Бэкапы (старые .txt) ---
 ADMINS_FILE = os.path.join(DATA_DIR, 'admins', 'admins.txt')
 USERS_FILE = os.path.join(DATA_DIR, 'users', 'users.txt')
 
-# --- Системные файлы ---
+# --- Системные файлы (движок) ---
 CREATION_FILE = os.path.join(DATA_DIR, 'system', 'creation_date.txt')
 FORWARD_FILE = os.path.join(DATA_DIR, 'system', 'forward_map.json')
-REQUESTS_FILE = os.path.join(DATA_DIR, 'system', 'requests.json')
-SYSTEM_SETTINGS_FILE = os.path.join(DATA_DIR, 'system', 'system_settings.json')
+REQUESTS_FILE = os.path.join(DATA_DIR, 'system', 'requests.json')        # DEPRECATED
+SYSTEM_SETTINGS_FILE = os.path.join(DATA_DIR, 'system', 'system_settings.json')  # DEPRECATED
 ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY")
 
 # --- ⚠️ НОВОЕ (05.10.2026): ушедшие юзеры ---
-LEFTOVER_FILE = os.path.join(DATA_DIR, 'system', 'leftdata.json')
+LEFTOVER_FILE = os.path.join(DATA_DIR, 'system', 'leftdata.json')        # DEPRECATED
 
-# --- Роли (ПЕРЕНЕСЕНО В data/roles/) ---
-ROLES_STATUS_FILE = os.path.join(DATA_DIR, 'roles', 'roles_status.json')
+# --- Роли (старые источники сезонов остаются на месте) ---
+ROLES_STATUS_FILE = os.path.join(DATA_DIR, 'roles', 'roles_status.json') # DEPRECATED
 ROLES_DIR = os.path.join(DATA_DIR, 'roles')
-USERS_HISTORY_DIR = os.path.join(DATA_DIR, 'users_history')
+USERS_HISTORY_DIR = os.path.join(DATA_DIR, 'users_history')              # DEPRECATED
 
+# ============================================================
 # --- Политика конфиденциальности ---
 PRIVACY_POLICY_URL = os.getenv('PRIVACY_POLICY_URL', 'https://telegra.ph/')
 TERMS_OF_USE_URL = os.getenv('TERMS_OF_USE_URL', 'https://telegra.ph/')
@@ -95,8 +169,23 @@ if not GENERAL_CHAT_ID:
     print("⚠️ ВНИМАНИЕ: GENERAL_CHAT_ID не задан в .env файле!")
 
 # --- Создание папок ---
+def _safe_print(text: str):
+    """
+    Печать без падения на консолях с cp1251/ascii:
+    эмодзи в Windows-консоли могут вызвать UnicodeEncodeError при импорте config.
+    """
+    try:
+        print(text)
+    except UnicodeEncodeError:
+        try:
+            print(text.encode('ascii', 'replace').decode('ascii'))
+        except Exception:
+            pass
+
+
 def ensure_directories():
     directories = [
+        # --- Старые папки (до миграции) ---
         DATA_DIR,
         os.path.join(DATA_DIR, 'users'),
         os.path.join(DATA_DIR, 'admins'),
@@ -105,12 +194,19 @@ def ensure_directories():
         os.path.join(DATA_DIR, 'users_history'),
         os.path.join(DATA_DIR, 'logs'),
         PROXY_DIR,
+        # --- 🆕 ЭТАП 3 ---
+        GENERAL_FLOOD_INFO_DIR,
+        USERS_HISTORY_GLOBAL_DIR,
+        FLOOD_PERSONAL_DIR,
+        get_flood_dir(),
+        get_flood_system_dir(),
+        ENGINE_TTS_DIR,
     ]
 
     for directory in directories:
         if not os.path.exists(directory):
             os.makedirs(directory)
-            print(f"📁 Создана папка: {directory}")
+            _safe_print(f"📁 Создана папка: {directory}")
 
 ensure_directories()
 
@@ -121,6 +217,13 @@ __all__ = [
     'USE_PROXY', 'PROXY_DIR', 'PROXY_ENABLED', 'PRIORITY_PROXY',
     'DATA_DIR', 'DATA_PATH', 'SRC_PATH', 'DATABASE_PATH',
     'LOG_LEVEL', 'LOG_FILE_PATH', 'LOG_FORMAT',
+    # 🆕 ЭТАП 3
+    'GENERAL_FLOOD_INFO_DIR', 'FLOOD_PERSONAL_DIR', 'FLOODS_REGISTRY_FILE',
+    'USERS_GLOBAL_FILE', 'ADMINS_GLOBAL_FILE', 'SYSTEM_SETTINGS_GLOBAL_FILE',
+    'ALIASES_GLOBAL_FILE', 'UNSUBSCRIBED_GLOBAL_FILE', 'USERS_HISTORY_GLOBAL_DIR',
+    'ENGINE_TTS_DIR',
+    'get_flood_dir', 'get_flood_system_dir', 'ensure_flood_dirs', 'resolve_chat_id',
+    # ⚠️ DEPRECATED
     'USERS_FILE_JSON', 'ADMINS_FILE_JSON',
     'ADMINS_FILE', 'USERS_FILE',
     'CREATION_FILE', 'FORWARD_FILE',

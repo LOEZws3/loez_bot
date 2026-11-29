@@ -1,7 +1,19 @@
+"""
+Работа с ролями (ЭТАП 3: роли принадлежат флуду).
+
+Данные флуда:  data/flood_personal/{chat_id}/roles_status.json
+Источники:     data/roles/*.txt (сезоны, общие для всех флудов)
+Настройки:     data/general_flood_info/system_settings.json (глобальные)
+
+Все функции принимают chat_id: int = None (по умолчанию GENERAL_CHAT_ID).
+"""
+
 import os
 import json
 import logging
-from config import DATA_DIR, ROLES_DIR
+
+from config import ROLES_DIR, SYSTEM_SETTINGS_GLOBAL_FILE
+from utils import parsers
 
 logger = logging.getLogger(__name__)
 
@@ -31,16 +43,11 @@ def make_role_key(role_name: str, season: str) -> str:
 
 # ======================== БАЗОВЫЕ ========================
 
-def load_roles_status() -> dict:
+def load_roles_status(chat_id: int = None) -> dict:
     try:
-        status_file = os.path.join(DATA_DIR, 'roles', 'roles_status.json')
-        if not os.path.exists(status_file):
-            logger.error(f"Файл {status_file} не найден")
-            return {}
-        with open(status_file, 'r', encoding='utf-8') as f:
-            data = json.load(f)
+        data = parsers.load_roles_status(chat_id)
         if not isinstance(data, dict):
-            logger.error(f"roles_status.json — не словарь")
+            logger.error("roles_status.json — не словарь")
             return {}
         return data
     except Exception as e:
@@ -48,13 +55,12 @@ def load_roles_status() -> dict:
         return {}
 
 
-def save_roles_status(roles_data: dict) -> bool:
+def save_roles_status(roles_data: dict, chat_id: int = None) -> bool:
     try:
-        status_file = os.path.join(DATA_DIR, 'roles', 'roles_status.json')
-        with open(status_file, 'w', encoding='utf-8') as f:
-            json.dump(roles_data, f, ensure_ascii=False, indent=2)
-        logger.info("✅ Данные roles_status.json сохранены")
-        return True
+        ok = parsers.save_roles_status(roles_data, chat_id)
+        if ok:
+            logger.info(f"✅ Данные roles_status.json сохранены (chat_id={chat_id})")
+        return ok
     except Exception as e:
         logger.error(f"Ошибка сохранения roles_status.json: {e}")
         return False
@@ -62,9 +68,9 @@ def save_roles_status(roles_data: dict) -> bool:
 
 # ======================== ID РОЛЕЙ ========================
 
-def get_role_by_id(role_id: int) -> dict:
+def get_role_by_id(role_id: int, chat_id: int = None) -> dict:
     """Находит роль по её ID. Возвращает dict с полями + name + key."""
-    data = load_roles_status()
+    data = load_roles_status(chat_id)
     for role_key, role_info in data.items():
         if isinstance(role_info, dict) and role_info.get('id') == role_id:
             result = dict(role_info)
@@ -76,9 +82,9 @@ def get_role_by_id(role_id: int) -> dict:
 
 # ======================== СЕЗОНЫ И РОЛИ ========================
 
-def get_seasons_list() -> list:
+def get_seasons_list(chat_id: int = None) -> list:
     try:
-        data = load_roles_status()
+        data = load_roles_status(chat_id)
         seasons = set()
         for role_key, role_info in data.items():
             if isinstance(role_info, dict):
@@ -91,14 +97,14 @@ def get_seasons_list() -> list:
         return []
 
 
-def get_all_seasons() -> list:
-    return get_seasons_list()
+def get_all_seasons(chat_id: int = None) -> list:
+    return get_seasons_list(chat_id)
 
 
-def get_roles_by_season(season: str) -> list:
+def get_roles_by_season(season: str, chat_id: int = None) -> list:
     """Список ролей сезона. Каждая: name, key, id, status, owner_id, ..."""
     try:
-        data = load_roles_status()
+        data = load_roles_status(chat_id)
         roles = []
         for role_key, role_info in data.items():
             if isinstance(role_info, dict) and role_info.get('season') == season:
@@ -112,9 +118,9 @@ def get_roles_by_season(season: str) -> list:
         return []
 
 
-def get_role_by_name(role_name: str, season: str = None) -> dict:
+def get_role_by_name(role_name: str, season: str = None, chat_id: int = None) -> dict:
     try:
-        data = load_roles_status()
+        data = load_roles_status(chat_id)
 
         if season:
             role_key = make_role_key(role_name, season)
@@ -149,22 +155,22 @@ def get_role_by_name(role_name: str, season: str = None) -> dict:
         return None
 
 
-def get_role_info(role_name: str, season: str = None) -> dict:
-    return get_role_by_name(role_name, season)
+def get_role_info(role_name: str, season: str = None, chat_id: int = None) -> dict:
+    return get_role_by_name(role_name, season, chat_id)
 
 
-def get_role_status(role_name: str, season: str = None) -> str:
-    role = get_role_by_name(role_name, season)
+def get_role_status(role_name: str, season: str = None, chat_id: int = None) -> str:
+    role = get_role_by_name(role_name, season, chat_id)
     return role.get('status', 'unknown') if role else 'unknown'
 
 
-def is_role_free(role_name: str, season: str = None) -> bool:
-    return get_role_status(role_name, season) == 'свободна'
+def is_role_free(role_name: str, season: str = None, chat_id: int = None) -> bool:
+    return get_role_status(role_name, season, chat_id) == 'свободна'
 
 
-def update_role_status(role_name: str, season: str, status: str) -> bool:
+def update_role_status(role_name: str, season: str, status: str, chat_id: int = None) -> bool:
     try:
-        data = load_roles_status()
+        data = load_roles_status(chat_id)
         role_key = make_role_key(role_name, season)
 
         if role_key not in data:
@@ -174,8 +180,8 @@ def update_role_status(role_name: str, season: str, status: str) -> bool:
         old_status = data[role_key].get('status', 'unknown')
         data[role_key]['status'] = status
 
-        if save_roles_status(data):
-            logger.info(f"✅ {role_key}: {old_status} -> {status}")
+        if save_roles_status(data, chat_id):
+            logger.info(f"✅ {role_key}: {old_status} -> {status} (chat_id={chat_id})")
             return True
         return False
     except Exception as e:
@@ -183,16 +189,16 @@ def update_role_status(role_name: str, season: str, status: str) -> bool:
         return False
 
 
-def update_role_status_by_id(role_id: int, status: str) -> bool:
+def update_role_status_by_id(role_id: int, status: str, chat_id: int = None) -> bool:
     """Обновляет статус по ID роли."""
     try:
-        data = load_roles_status()
+        data = load_roles_status(chat_id)
         for role_key, role_info in data.items():
             if isinstance(role_info, dict) and role_info.get('id') == role_id:
                 old_status = role_info.get('status', 'unknown')
                 role_info['status'] = status
-                if save_roles_status(data):
-                    logger.info(f"✅ ID {role_id} ({role_key}): {old_status} -> {status}")
+                if save_roles_status(data, chat_id):
+                    logger.info(f"✅ ID {role_id} ({role_key}): {old_status} -> {status} (chat_id={chat_id})")
                     return True
                 return False
         logger.warning(f"Роль с ID {role_id} не найдена")
@@ -202,9 +208,9 @@ def update_role_status_by_id(role_id: int, status: str) -> bool:
         return False
 
 
-def free_role(role_name: str, season: str = None) -> bool:
+def free_role(role_name: str, season: str = None, chat_id: int = None) -> bool:
     try:
-        data = load_roles_status()
+        data = load_roles_status(chat_id)
 
         if season:
             role_key = make_role_key(role_name, season)
@@ -226,8 +232,8 @@ def free_role(role_name: str, season: str = None) -> bool:
         data[role_key]['owner_id'] = None
         data[role_key]['username'] = None
 
-        if save_roles_status(data):
-            logger.info(f"✅ Роль {role_key} освобождена")
+        if save_roles_status(data, chat_id):
+            logger.info(f"✅ Роль {role_key} освобождена (chat_id={chat_id})")
             return True
         return False
     except Exception as e:
@@ -237,9 +243,9 @@ def free_role(role_name: str, season: str = None) -> bool:
 
 # ======================== ПОИСК ========================
 
-def find_roles(query: str) -> list:
+def find_roles(query: str, chat_id: int = None) -> list:
     from utils.user_utils import get_user_by_id
-    data = load_roles_status()
+    data = load_roles_status(chat_id)
     if not query or not query.strip():
         return []
 
@@ -265,7 +271,7 @@ def find_roles(query: str) -> list:
 
         full_name = ''
         if owner_id:
-            user_data = get_user_by_id(int(owner_id))
+            user_data = get_user_by_id(int(owner_id), chat_id)
             if user_data:
                 full_name = user_data.get('full_name', '')
                 if q in full_name.lower():
@@ -289,9 +295,9 @@ def find_roles(query: str) -> list:
 
 # ======================== ПОЛЬЗОВАТЕЛИ И РОЛИ ========================
 
-def get_user_role(user_id: int) -> str:
+def get_user_role(user_id: int, chat_id: int = None) -> str:
     try:
-        data = load_roles_status()
+        data = load_roles_status(chat_id)
         for role_key, role_info in data.items():
             if isinstance(role_info, dict) and role_info.get('owner_id') == user_id:
                 return format_role_display(role_key)
@@ -301,9 +307,9 @@ def get_user_role(user_id: int) -> str:
         return ''
 
 
-def get_user_role_key(user_id: int) -> str:
+def get_user_role_key(user_id: int, chat_id: int = None) -> str:
     try:
-        data = load_roles_status()
+        data = load_roles_status(chat_id)
         for role_key, role_info in data.items():
             if isinstance(role_info, dict) and role_info.get('owner_id') == user_id:
                 return role_key
@@ -313,9 +319,9 @@ def get_user_role_key(user_id: int) -> str:
         return ''
 
 
-def get_taken_roles() -> list:
+def get_taken_roles(chat_id: int = None) -> list:
     try:
-        data = load_roles_status()
+        data = load_roles_status(chat_id)
         taken = []
         for role_key, role_info in data.items():
             if isinstance(role_info, dict) and role_info.get('status') == 'занята':
@@ -331,15 +337,15 @@ def get_taken_roles() -> list:
         return []
 
 
-def count_taken_roles() -> int:
-    return len(get_taken_roles())
+def count_taken_roles(chat_id: int = None) -> int:
+    return len(get_taken_roles(chat_id))
 
 
 # ======================== СТАТИСТИКА ========================
 
-def get_all_roles() -> dict:
+def get_all_roles(chat_id: int = None) -> dict:
     try:
-        data = load_roles_status()
+        data = load_roles_status(chat_id)
         result = {}
         for role_key, role_info in data.items():
             if isinstance(role_info, dict):
@@ -356,9 +362,9 @@ def get_all_roles() -> dict:
         return {}
 
 
-def get_season_stats(season: str) -> dict:
+def get_season_stats(season: str, chat_id: int = None) -> dict:
     try:
-        roles = get_roles_by_season(season)
+        roles = get_roles_by_season(season, chat_id)
         total = len(roles)
         free = sum(1 for r in roles if r.get('status') == 'свободна')
         occupied = sum(1 for r in roles if r.get('status') == 'занята')
@@ -374,24 +380,23 @@ def get_season_stats(season: str) -> dict:
         return {'season': season, 'total': 0, 'free': 0, 'occupied': 0, 'free_percent': 0}
 
 
-def get_all_seasons_stats() -> dict:
-    return {season: get_season_stats(season) for season in get_seasons_list()}
+def get_all_seasons_stats(chat_id: int = None) -> dict:
+    return {season: get_season_stats(season, chat_id) for season in get_seasons_list(chat_id)}
 
 
-def get_free_roles_by_season(season: str) -> list:
-    return [r for r in get_roles_by_season(season) if r.get('status') == 'свободна']
+def get_free_roles_by_season(season: str, chat_id: int = None) -> list:
+    return [r for r in get_roles_by_season(season, chat_id) if r.get('status') == 'свободна']
 
 
-def get_occupied_roles_by_season(season: str) -> list:
-    return [r for r in get_roles_by_season(season) if r.get('status') == 'занята']
+def get_occupied_roles_by_season(season: str, chat_id: int = None) -> list:
+    return [r for r in get_roles_by_season(season, chat_id) if r.get('status') == 'занята']
 
 
-# ======================== НАСТРОЙКИ ========================
+# ======================== НАСТРОЙКИ (глобальные) ========================
 
 def get_system_settings() -> dict:
     try:
-        settings_file = os.path.join(DATA_DIR, 'system', 'system_settings.json')
-        if not os.path.exists(settings_file):
+        if not os.path.exists(SYSTEM_SETTINGS_GLOBAL_FILE):
             default = {
                 'closed_mode': False,
                 'reminder_enabled': True,
@@ -401,10 +406,11 @@ def get_system_settings() -> dict:
                 'callfal_cooldown': 60,
                 'max_rest_days': 14
             }
-            with open(settings_file, 'w', encoding='utf-8') as f:
+            os.makedirs(os.path.dirname(SYSTEM_SETTINGS_GLOBAL_FILE), exist_ok=True)
+            with open(SYSTEM_SETTINGS_GLOBAL_FILE, 'w', encoding='utf-8') as f:
                 json.dump(default, f, ensure_ascii=False, indent=2)
             return default
-        with open(settings_file, 'r', encoding='utf-8') as f:
+        with open(SYSTEM_SETTINGS_GLOBAL_FILE, 'r', encoding='utf-8') as f:
             return json.load(f)
     except Exception as e:
         logger.error(f"Ошибка загрузки system_settings.json: {e}")
@@ -413,8 +419,8 @@ def get_system_settings() -> dict:
 
 def save_system_settings(settings: dict) -> bool:
     try:
-        settings_file = os.path.join(DATA_DIR, 'system', 'system_settings.json')
-        with open(settings_file, 'w', encoding='utf-8') as f:
+        os.makedirs(os.path.dirname(SYSTEM_SETTINGS_GLOBAL_FILE), exist_ok=True)
+        with open(SYSTEM_SETTINGS_GLOBAL_FILE, 'w', encoding='utf-8') as f:
             json.dump(settings, f, ensure_ascii=False, indent=2)
         return True
     except Exception as e:
@@ -449,10 +455,11 @@ def _read_season_file(filepath: str) -> list:
     return roles
 
 
-def sync_roles_from_files() -> dict:
+def sync_roles_from_files(chat_id: int = None) -> dict:
     """
-    Синхронизация ролей из data/roles/*.txt.
+    Синхронизация ролей флуда из data/roles/*.txt (общие источники сезонов).
     Новым ролям присваивается ID.
+    ⚠️ Сейчас вызывается только для GENERAL_CHAT_ID (ограничение этапа).
     """
     from utils.role_ids import get_next_id, add_free_id
 
@@ -460,7 +467,7 @@ def sync_roles_from_files() -> dict:
         logger.warning(f"⚠️ Папка {ROLES_DIR} не найдена")
         return {'added': 0, 'removed': 0, 'kept': 0, 'total_files': 0}
 
-    data = load_roles_status()
+    data = load_roles_status(chat_id)
 
     expected_keys = set()
     total_files = 0
@@ -486,7 +493,7 @@ def sync_roles_from_files() -> dict:
     for key in expected_keys:
         if key not in data:
             season = get_role_season_from_key(key)
-            new_id = get_next_id(data)
+            new_id = get_next_id(data, chat_id)
             data[key] = {
                 'id': new_id,
                 'status': 'свободна',
@@ -518,7 +525,7 @@ def sync_roles_from_files() -> dict:
         # Освобождаем ID
         rid = role_info.get('id')
         if isinstance(rid, int):
-            add_free_id(rid)
+            add_free_id(rid, chat_id)
             logger.info(f"🆔 ID {rid} освобождён (роль '{key}' удалена)")
 
         del data[key]
@@ -526,14 +533,14 @@ def sync_roles_from_files() -> dict:
         logger.info(f"➖ Удалена роль '{key}'")
 
     if added > 0 or removed > 0:
-        save_roles_status(data)
+        save_roles_status(data, chat_id)
 
     logger.info(f"🔄 Синхронизация: файлов {total_files}, +{added}, -{removed}, сохранено {kept}")
     return {'added': added, 'removed': removed, 'kept': kept, 'total_files': total_files}
 
 
-def rename_season(old_name: str, new_name: str) -> int:
-    data = load_roles_status()
+def rename_season(old_name: str, new_name: str, chat_id: int = None) -> int:
+    data = load_roles_status(chat_id)
     new_data = {}
     count = 0
 
@@ -547,8 +554,8 @@ def rename_season(old_name: str, new_name: str) -> int:
         else:
             new_data[role_key] = role_info
 
-    if count > 0:
-        save_roles_status(new_data)
-        logger.info(f"✅ Сезон '{old_name}' → '{new_name}': {count} ролей")
+    if count:
+        save_roles_status(new_data, chat_id)
+        logger.info(f"🔄 Сезон '{old_name}' → '{new_name}': {count} ролей (chat_id={chat_id})")
 
     return count

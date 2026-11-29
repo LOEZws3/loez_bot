@@ -185,7 +185,7 @@ def _build_stats_keyboard(current_period: str = 'base') -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text="🔄 Обновить", callback_data=f"stats_period_{current_period}")],
     ])
 
-@router.message(Command('stats'))
+@router.message(Command('stats'), Command('стата'), Command('статистика'))
 async def cmd_stats(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if user_id is None:

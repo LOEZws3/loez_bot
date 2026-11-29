@@ -413,6 +413,62 @@ PRIORITY_PROXY=http://ЛОГИН:ПАРОЛЬ@IP:ПОРТ
 Это критически важно для requests.json, users.json, warns.json — потеря этих
 данных = потеря заявок/юзеров/варнов. Не менять на обычную запись.
 
+╔══════════════════════════════════════════════════════════════════════════════╗
+║  🆕 ЭТАП 3 (29.11.2026): НОВАЯ СТРУКТУРА ПУТЕЙ — ЧИТАЙ ЭТО ПЕРВЫМ            ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+Данные разделены на глобальные и флудовые. Пути НЕ хардкодятся, а строятся:
+  config.get_flood_dir(chat_id)         → data/flood_personal/{chat_id}/
+  config.get_flood_system_dir(chat_id)  → data/flood_personal/{chat_id}/system/
+Если chat_id не передан — берётся контекст флуда (middlewares/flood_context.py),
+иначе GENERAL_CHAT_ID.
+
+ГЛОБАЛЬНЫЕ (одни на все флуды):
+  data/general_flood_info/users_global.json       — профиль: username, full_name,
+                                                    birthday, agreed_to_privacy,
+                                                    notify_norm, rating, custom_nickname,
+                                                    theme, avatar_emoji
+  data/general_flood_info/admins_global.json      — админы рангов 1-2 (админ везде)
+  data/general_flood_info/system_settings.json    — настройки бота (норма, TTS, closed_mode)
+  data/general_flood_info/aliases.json
+  data/general_flood_info/unsubscribed_calls.json
+  data/general_flood_info/users_history/{user_id}.json
+
+ФЛУДОВЫЕ (свои на каждый chat_id):
+  data/flood_personal/{chat_id}/users.json          — role, extra, changes_count, rest,
+                                                      rest_end_date, invite_link,
+                                                      invite_expire, apply_sent,
+                                                      grace_until, is_fully_registered
+  data/flood_personal/{chat_id}/admins.json         — персональные админы (1-3)
+  data/flood_personal/{chat_id}/message_counts.json
+  data/flood_personal/{chat_id}/daily_counts.json
+  data/flood_personal/{chat_id}/roles_status.json
+  data/flood_personal/{chat_id}/system/requests.json
+  data/flood_personal/{chat_id}/system/warns.json
+  data/flood_personal/{chat_id}/system/norm_history.json
+  data/flood_personal/{chat_id}/system/free_role_ids.json
+  data/flood_personal/{chat_id}/system/leftdata.json
+
+ДВИЖОК (не менялся, main.py / proxy_manager.py):
+  data/system/{last_run,restart_notify,proxy_pings_cache,stats_history,forward_map}.json
+  data/system/creation_date.txt, data/system/activity_feed.json, data/system/tts/
+  data/system/floods.json   — 🆕 реестр {user_id: chat_id}
+  data/logs/                — bot.log, errors.txt, admin_actions.log
+
+ВАЖНО (membership):
+  • Членство во флуде = запись в flood_personal/{chat_id}/users.json.
+  • users_global.json — только профили. Юзер, который есть в global, но не в
+    personal-файле флуда, участником ЭТОГО флуда не является.
+  • load_users(chat_id) = участники из personal + профиль из global.
+  • Админы: админы_global (ранги 1-2) действуют во всех флудах; эффективный ранг
+    = min(global, personal); is_admin = true, если есть в любом из двух.
+  • split users: save_users сам раскладывает поля по двум файлам (см. наборы
+    полей выше). Старый плоский data/users/users.json больше не используется —
+    после миграции он лежит как users.json.old.
+
+⚠️ Блоки ниже в этом разделе описывают форматы файлов ДО этапа 3. Поля не
+изменились — изменились только пути и разбиение users/admins (см. карту выше).
+
 data/users/users.json:
     {
       "8076284478": {
@@ -1403,6 +1459,58 @@ RATE-LIMIT НА /APPLY: 1 минута.
     ├── webapp_api.py # 🆕
     └── webapp.html # 🆕
 
+╔══════════════════════════════════════════════════════════════════════════════╗
+║  🆕 ЭТАП 3 (29.11.2026): АКТУАЛЬНОЕ ДЕРЕВО data/                             ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+    data/
+    ├── system/                        ← ДВИЖОК (глобально)
+    │   ├── last_run.json
+    │   ├── restart_notify.json
+    │   ├── proxy_pings_cache.json
+    │   ├── stats_history.json
+    │   ├── forward_map.json
+    │   ├── creation_date.txt
+    │   ├── activity_feed.json
+    │   ├── floods.json                ← 🆕 реестр {user_id: chat_id}
+    │   └── tts/                       ← 🆕 кэш озвучки (перенесён из data/tts)
+    │
+    ├── general_flood_info/            ← ОБЩЕЕ для всех флудов
+    │   ├── users_global.json          ← профиль юзера
+    │   ├── admins_global.json         ← админы рангов 1-2
+    │   ├── system_settings.json
+    │   ├── aliases.json
+    │   ├── unsubscribed_calls.json
+    │   └── users_history/
+    │       └── {user_id}.json
+    │
+    ├── flood_personal/                ← УНИКАЛЬНОЕ для флуда
+    │   └── {chat_id}/
+    │       ├── users.json             ← role, rest, changes_count, invite...
+    │       ├── admins.json            ← персональные админы (1-3)
+    │       ├── message_counts.json
+    │       ├── daily_counts.json
+    │       ├── roles_status.json
+    │       └── system/
+    │           ├── requests.json
+    │           ├── warns.json
+    │           ├── norm_history.json
+    │           ├── free_role_ids.json
+    │           └── leftdata.json
+    │
+    ├── roles/                         ← источники сезонов (общие, *.txt)
+    │   └── *.txt
+    │
+    ├── logs/                          ← остаётся на месте (main.py)
+    │   ├── bot.log
+    │   ├── errors.txt
+    │   └── admin_actions.log
+    │
+    └── _pre_migration_backup_<ts>/    ← бэкап перед миграцией (не удалять)
+
+    ⚠️ Старое дерево (выше) — историческое. Файлы вида *.old остались после
+    миграции как страховка: data/users/users.json.old, data/system/requests.json.old и т.д.
+
 ═══════════════════════════════════════════════════════════════════════════════
 36. СПИСОК КОМАНД И ИХ НАЗНАЧЕНИЕ
 ═══════════════════════════════════════════════════════════════════════════════
@@ -1465,9 +1573,9 @@ RATE-LIMIT НА /APPLY: 1 минута.
 - /reject — отклонить
 
 СПИСКИ И СТАТИСТИКА:
-- /roster — состав
-- /stats — статистика
+- /roster — состав ⚠️ (в коде команды НЕТ — см. блок «ОБНОВЛЕНО 29.11.2026» ниже)
 - /restlist — список в ресте
+- /stats — статистика (см. блок «ВЕЗДЕ» выше; здесь было дублирование, схлопнуто 29.11.2026)
 
 ⏳ УПРАВЛЕНИЕ РЕСТОМ:
 - /unrest — снять рест
@@ -1485,6 +1593,64 @@ RATE-LIMIT НА /APPLY: 1 минута.
 - /logs — последние 50 строк errors.txt
 - /ping — задержка API
 - /warns [ID] — активные варны юзера
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║  🆕 ОБНОВЛЕНО 29.11.2026 (ЭТАП 3 + P1-P5) — ДОПОЛНЕНИЕ К РАЗДЕЛУ 36           ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+СПИСОК ВЫШЕ НЕ УДАЛЁН. Ниже — то, что добавилось/уточнилось.
+
+🇷🇺 РУССКИЕ АЛИАСЫ (английские команды работают как раньше):
+  /старт  /помощь /хелп  /о_боте /инфо  /обо_мне /я
+  /участники /состав  /роли  /заявка /подать_заявку  /освободить /свободная_роль
+  /рест /отдых  /список_рестов  /снять_рест  /продлить_рест  /поставить_рест  /выдать_рест
+  /кал /созыв  /кал_фал /созыв_фал  /кал_стафф /созыв_стафф  /подписка_кал  /отписка_кал
+  /майнорм /моя_норма /норма  /чекнорм /проверка_нормы /чистка
+  /стата /статистика  /стата_юзера  /начислить_норму
+  /админы /администрация  /юзеры /пользователи  /добавить_юзера  /удалить_юзера
+  /сбросить_юзера  /обновить_список  /найти  /найти_юзера  /найти_роль
+  /повысить  /понизить  /установить_ранг  /рассылка
+  /заявки  /одобрить  /отклонить  /отменить_заявку
+  /настройки  /диагностика /диаг  /проверка_чатов  /закрыть_набор  /открыть_набор
+  /др /день_рождения /установить_др  /подписка_норма  /отписка_норма
+  /история  /обновить  /скрыть  /меню  /очистить_меня  /логи  /пинг  /варны
+
+⚠️ Коллизия: /обновить принадлежит /update (статус регистрации).
+   У /refresh алиас /обновить_список — чтобы не перетирались.
+
+🗳️ ПЕТИЦИИ (P4):
+  /petition_create [goal|suggestion] [текст] [кол-во_голосов]   — /создать_петицию
+  /petition_vote [ID]                                          — /голос
+  /petition_list                                               — /петиции
+  /petition_cancel [ID]                                        — /отменить_петицию
+  Файл: data/flood_personal/{chat_id}/system/petitions.json
+  Лимиты: 3 активных на автора, один голос, нельзя голосовать за свою.
+  goal — закрывается по голосам; suggestion — сразу летит в ADMIN_GROUP_ID.
+  ⚠️ /roster из старого списка в коде ОТСУТСТВУЕТ (так и не была реализована).
+
+🔍 SELF-CHECK (P3):
+  utils/self_check_utils.py — 10 проверок; отчёт ✅/⚠️/❌.
+  Запуск: кнопка «🔍 Self-Check» в /diag + фоновый цикл раз в час
+  (стартует из middlewares/self_check_starter.py; main.py не тронут).
+  Проверяет: битые JSON, размеры message_counts/daily_counts, users↔roles,
+  свежесть бэкапа (<24 ч), пинг прокси, зависшие заявки, joined_at,
+  конфликты рангов global/personal, «занята» без owner_id, просроченные ресты.
+
+🖥️ КОНСОЛЬ НАБЛЮДЕНИЯ (P5, WebApp):
+  Вкладка «🖥️ Консоль» (видна только rank 1-2).
+  API: /api/console/status | errors | fsm_sessions | requests_queue |
+       system_load | recent_messages | background_tasks
+  Бот пишет data/system/console_feed.json (сообщения, FSM, heartbeat),
+  троттлинг 1 c. WebApp — отдельный процесс, напрямую память бота не видит.
+  ⚠️ Фоновые циклы main.py консоль помечает как not_observable (нет heartbeat).
+
+🗂️ ДАННЫЕ (ЭТАП 3):
+  Структура data/ описана в разделах 9 и 35. Кратко:
+    data/system/               — движок (floods.json, heartbeat-файлы, tts)
+    data/general_flood_info/   — users_global, admins_global, settings, aliases, history
+    data/flood_personal/{id}/  — users, admins, counts, roles_status, system/*
+  Членство во флуде = запись в flood_personal/{chat_id}/users.json.
+  data/ больше не трекается в git (.gitignore), файлы остаются на диске.
 
 ═══════════════════════════════════════════════════════════════════════════════
 37. НАСТРОЙКИ (МЕНЮ /SETTINGS)

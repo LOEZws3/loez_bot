@@ -44,7 +44,7 @@ class SetRestStates(StatesGroup):
 
 # ======================== ПОДАЧА ЗАЯВКИ ========================
 
-@router.message(Command('rest'))
+@router.message(Command('rest'), Command('рест'), Command('отдых'))
 async def cmd_rest(message: Message, state: FSMContext):
     user_id = message.from_user.id
 
@@ -373,7 +373,7 @@ async def rest_reject(callback: CallbackQuery):
 
 # ======================== /SETREST — АДМИН СТАВИТ РЕСТ ========================
 
-@router.message(Command('setrest'))
+@router.message(Command('setrest'), Command('поставить_рест'))
 async def cmd_setrest(message: Message, state: FSMContext):
     user_id = message.from_user.id
 
@@ -601,7 +601,7 @@ async def setrest_skip_reason(message: Message, state: FSMContext):
 
 # ======================== /RESTLIST ========================
 
-@router.message(Command('restlist'))
+@router.message(Command('restlist'), Command('список_рестов'))
 async def cmd_restlist(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -634,7 +634,7 @@ async def cmd_restlist(message: Message):
 # ======================== /UNREST ========================
 
 
-@router.message(Command('unrest'))
+@router.message(Command('unrest'), Command('снять_рест'))
 async def cmd_unrest(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -717,7 +717,7 @@ async def cmd_unrest(message: Message):
 
 # ======================== /RESTEXTEND ========================
 
-@router.message(Command('restextend'))
+@router.message(Command('restextend'), Command('продлить_рест'))
 async def cmd_restextend(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):

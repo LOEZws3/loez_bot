@@ -1,6 +1,50 @@
 
 # 📋 История изменений проекта LoezF_Bot
 
+## [14.1.0] - 2026-11-29
+
+### 🗂️ ЭТАП 3: мультифлуд-структура данных
+- `data/` разделена на `system/` (движок), `general_flood_info/` (общее для всех флудов) и `flood_personal/{chat_id}/` (уникальное для флуда).
+- Добавлен `src/migrate_data_structure.py`: миграция с бэкапом `data/_pre_migration_backup_<ts>/` и переименованием оригиналов в `*.old` (ничего не удаляется).
+- Мигрировано (ТЕСТ): 20 юзеров (split global/personal), 3 админа (2 глобальных rank 1-2 + 1 персональный rank 3), 556 ролей, 27 заявок, 19 файлов истории, 20 настроек. Реестр `data/system/floods.json` — 20 записей.
+- `utils/parsers.py`: merge/split `users.json`, многоключевой кэш по `chat_id`, `admins` со `scope` и эффективным рангом `min`, requests/roles по флуду, settings глобальные.
+- Контекст флуда: `src/flood_context.py` + `middlewares/flood_context.py` (ContextVar). `main.py` НЕ тронут: middleware навешивается в `handlers/__init__.py`.
+- `utils/flood_resolver.py`: реестр юзер→флуд, `resolve_flood_id()` (чат из реестра → его id; иначе from_user по реестру; иначе GENERAL).
+- WebApp читает/пишет юзеров через `parsers` (merge/split), пути переведены на GENERAL-флуд.
+
+### 🐞 Фикс `/checknorm`
+- `is_new_user()`: отсутствие `joined_at` больше НЕ считается «новым» (раньше из-за этого пропускалась половина состава и выходило «✅ Все молодцы»).
+- Категории считаются по реальному недельному `get_message_count`: `count >= norm → ✅`, `norm_low <= count < norm → ⚠️`, иначе `🚫`.
+- В сводке видны корзины «👶 Нью / ⏳ Рест / ⭕ Без роли» — не наказываются, но не скрываются.
+- Команда работает в любом известном флуде, а не только в GENERAL.
+
+### 🇷🇺 Русские алиасы команд
+- 59 декораторов `Command()` получили русские имена; английские сохранены.
+- `/help`: новая группа «🇷🇺 Русские алиасы».
+- Коллизия `/обновить`: `/update` → `/обновить`, `/refresh` → `/обновить_список`.
+
+### 🔍 Тотал Self-Check
+- `utils/self_check_utils.py`: 10 проверок (JSON, размеры счётчиков, users↔roles, бэкап, прокси, зависшие заявки, `joined_at`, конфликты рангов, занятые роли без владельца, просроченные ресты).
+- Отчёт ✅/⚠️/❌, кнопка «🔍 Self-Check» в `/diag`, часовой фоновый цикл (запуск через `middlewares/self_check_starter.py`, `main.py` не тронут).
+
+### 🗳️ Петиции
+- `utils/petitions_utils.py` + `handlers/petitions.py`.
+- Файл `data/flood_personal/{chat_id}/system/petitions.json`.
+- Команды: `/petition_create`, `/petition_vote`, `/petition_list`, `/petition_cancel` (+ `/создать_петицию`, `/голос`, `/петиции`, `/отменить_петицию`).
+- Лимиты: 3 активных на автора, один голос, нельзя за свою. `goal` закрывается по голосам, `suggestion` уходит админам сразу; уведомления в `ADMIN_GROUP_ID`.
+
+### 🖥️ Консоль наблюдения в WebApp
+- 7 эндпоинтов `/api/console/*`: status, errors, fsm_sessions, requests_queue, system_load, recent_messages, background_tasks. Доступ: rank 1-2, остальным 403.
+- Вкладка «🖥️ Консоль»: чёрный фон, зелёный текст, моноширинный шрифт, сканлайны, мигающий курсор, typewriter, автообновление 5 c, кнопки «Пауза» / «Обновить сейчас».
+- Бот пишет `data/system/console_feed.json` (последние сообщения, FSM, heartbeat) через `middlewares/console_feed.py`, троттлинг 1 c.
+
+### 📚 Документация
+- `GUIDE_FOR_AI.txt`: разделы 9 и 35 (новая структура `data/`), раздел 36 (русские алиасы, петиции, self-check, консоль; `/roster` помечена как отсутствующая в коде).
+- `AI_CONTEXT.md`: статусы P1-P5, новые грабли, история.
+- `.gitignore`: `data/` целиком исключена из git (личные данные, 152-ФЗ).
+
+> Примечание: версия 13.0.0 в этом файле не описана (пропуск в истории). Фактически 13.0.0 = WebApp v1.5 — см. `AI_CONTEXT.md`.
+
 ## [12.0.0] - 2026-11-15
 
 ### 🚀 ГЛОБАЛЬНЫЙ АПДЕЙТ: Эра Telegram WebApp (Mini App)

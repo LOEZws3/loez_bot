@@ -7,11 +7,12 @@ import os
 import json
 import logging
 
-from config import DATA_DIR
+from config import SYSTEM_SETTINGS_GLOBAL_FILE
 
 logger = logging.getLogger(__name__)
 
-SETTINGS_FILE = os.path.join(DATA_DIR, 'system', 'system_settings.json')
+# ЭТАП 3: настройки глобальные (общие для всех флудов)
+SETTINGS_FILE = SYSTEM_SETTINGS_GLOBAL_FILE
 
 # ======================== ДЕФОЛТНЫЕ НАСТРОЙКИ ========================
 

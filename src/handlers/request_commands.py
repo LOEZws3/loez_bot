@@ -93,7 +93,7 @@ async def _send_to_iris(bot, user_id: int, rank: int, position_name: str):
 
 # ======================== КОМАНДЫ ========================
 
-@router.message(Command('requests'))
+@router.message(Command('requests'), Command('заявки'))
 async def cmd_requests(message: Message):
     if not is_admin(message.from_user.id):
         await message.answer("⛔ Доступ запрещён.")
@@ -120,7 +120,7 @@ async def cmd_requests(message: Message):
         reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons)
     )
 
-@router.message(Command('approve'))
+@router.message(Command('approve'), Command('одобрить'))
 async def cmd_approve(message: Message):
     if not is_admin(message.from_user.id):
         await message.answer("⛔ Доступ запрещён.")
@@ -145,7 +145,7 @@ async def cmd_approve(message: Message):
         f"ℹ️ Используйте /requests → выберите заявку → «Одобрить»."
     )
 
-@router.message(Command('reject'))
+@router.message(Command('reject'), Command('отклонить'))
 async def cmd_reject(message: Message, state: FSMContext):
     if not is_admin(message.from_user.id):
         await message.answer("⛔ Доступ запрещён.")

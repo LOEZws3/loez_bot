@@ -14,16 +14,17 @@
 
 import os
 import html
+import time
 import datetime
 import logging
 import matplotlib
 matplotlib.use('Agg') # Обязательно для работы без графического интерфейса
 import matplotlib.pyplot as plt
+from matplotlib.ticker import MaxNLocator
 import numpy as np
-from scipy.interpolate import make_interp_spline
 from aiogram import Router, F, types
 from aiogram.filters import Command
-from aiogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery, ReplyKeyboardRemove, FSInputFile
+from aiogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery, ReplyKeyboardRemove, FSInputFile, InputMediaPhoto
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.exceptions import TelegramBadRequest
@@ -45,12 +46,13 @@ from utils.role_utils import (
     get_all_seasons, get_roles_by_season, load_roles_status,
     format_role_display, get_user_role_key
 )
-from utils.counters import load_counters, get_message_count
+from utils.counters import (
+    get_message_count, get_week_daily_counts, get_last_7_days_count
+)
 from utils.user_history import load_user_history
 from utils.settings_utils import get_messages_norm, get_messages_norm_low
 from .keyboards import get_main_keyboard
 from utils.norm_utils import get_user_category, get_emoji
-from utils.counters import load_counters, get_message_count, get_last_7_days_count
 
 logger = logging.getLogger(__name__)
 router = Router()
@@ -128,7 +130,7 @@ def _build_months_keyboard() -> InlineKeyboardMarkup:
 # 🆕 /start и Согласие с Политикой (152-ФЗ)
 # ============================================================
 
-@router.message(Command('start'))
+@router.message(Command('start'), Command('старт'))
 async def cmd_start(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if user_id is None:
@@ -242,7 +244,7 @@ async def agree_privacy_callback(callback: CallbackQuery):
 # 📚 /help
 # ============================================================
 
-@router.message(Command('help'))
+@router.message(Command('help'), Command('помощь'), Command('хелп'))
 async def cmd_help(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if user_id is None:
@@ -276,6 +278,7 @@ async def cmd_help(message: Message):
         [InlineKeyboardButton(text="📝 Заявки", callback_data="help_group_apply")],
         [InlineKeyboardButton(text="⏳ Ресты", callback_data="help_group_rest")],
         [InlineKeyboardButton(text="📢 Калы", callback_data="help_group_calls")],
+        [InlineKeyboardButton(text="🇷🇺 Русские алиасы", callback_data="help_group_aliases")],
     ]
 
     if is_admin_user:
@@ -307,10 +310,14 @@ HELP_GROUPS = {
             "/setbirthday — установить дату рождения\n"
             "/subnorm — подписаться на уведомления о норме\n"
             "/unsubnorm — отписаться от уведомлений о норме\n"
-            "/mynorm — ваш график активности за неделю\n"
+            "/mynorm — график активности по дням недели\n"
             "/history — ваша история (или /history ID для админа)\n"
             "/hide — скрыть клавиатуру\n"
-            "/menu — показать клавиатуру"
+            "/menu — показать клавиатуру\n"
+            "/petition_create — создать петицию\n"
+            "/petition_vote [ID] — проголосовать\n"
+            "/petition_list — активные петиции\n"
+            "/petition_cancel [ID] — отменить свою"
         )
     },
     "apply": {
@@ -382,6 +389,37 @@ HELP_GROUPS = {
             "/message_all — рассылка всем юзерам"
         )
     },
+    "aliases": {
+        "title": "🇷🇺 Русские алиасы",
+        "text": (
+            "🇷🇺 <b>Русские алиасы команд</b>\n\n"
+            "Английские команды работают как раньше — русские просто добавлены.\n\n"
+            "👤 <b>Основное:</b>\n"
+            "/старт · /помощь · /хелп · /о_боте · /инфо · /обо_мне · /я\n"
+            "/обновить (статус) · /история · /др · /день_рождения · /установить_др\n"
+            "/подписка_норма · /отписка_норма · /скрыть · /меню\n\n"
+            "📝 <b>Заявки и роли:</b>\n"
+            "/заявка · /подать_заявку · /освободить · /свободная_роль\n"
+            "/отменить_заявку · /заявки · /одобрить · /отклонить · /роли\n"
+            "/найти_роль · /повысить · /понизить · /установить_ранг\n\n"
+            "⏳ <b>Ресты:</b>\n"
+            "/рест · /отдых · /список_рестов · /снять_рест · /продлить_рест\n"
+            "/поставить_рест · /выдать_рест\n\n"
+            "📢 <b>Калы:</b>\n"
+            "/кал · /созыв · /кал_фал · /созыв_фал · /кал_стафф · /созыв_стафф\n"
+            "/подписка_кал · /отписка_кал\n\n"
+            "📊 <b>Норма и стата:</b>\n"
+            "/майнорм · /моя_норма · /норма · /чекнорм · /проверка_нормы · /чистка\n"
+            "/стата · /статистика · /стата_юзера · /начислить_норму\n\n"
+            "🔐 <b>Админ/владелец:</b>\n"
+            "/админы · /администрация · /юзеры · /пользователи\n"
+            "/добавить_юзера · /удалить_юзера · /сбросить_юзера · /обновить_список\n"
+            "/найти · /найти_юзера · /участники · /состав\n"
+            "/настройки · /диагностика · /диаг · /проверка_чатов\n"
+            "/закрыть_набор · /открыть_набор · /рассылка\n"
+            "/очистить_меня · /логи · /пинг · /варны"
+        )
+    },
 }
 
 @router.callback_query(F.data.startswith("help_group_"))
@@ -448,6 +486,7 @@ async def help_back_callback(callback: CallbackQuery):
         [InlineKeyboardButton(text="📝 Заявки", callback_data="help_group_apply")],
         [InlineKeyboardButton(text="⏳ Ресты", callback_data="help_group_rest")],
         [InlineKeyboardButton(text="📢 Калы", callback_data="help_group_calls")],
+        [InlineKeyboardButton(text="🇷🇺 Русские алиасы", callback_data="help_group_aliases")],
     ]
 
     if is_admin_user:
@@ -471,7 +510,7 @@ async def help_back_callback(callback: CallbackQuery):
 # 🎂 /setbirthday
 # ============================================================
 
-@router.message(Command('setbirthday'))
+@router.message(Command('setbirthday'), Command('др'), Command('день_рождения'), Command('установить_др'))
 async def cmd_setbirthday(message: Message, state: FSMContext):
     user_id = message.from_user.id
 
@@ -621,7 +660,7 @@ async def bday_cancel(callback: CallbackQuery, state: FSMContext):
 # 🔔 /subnorm, /unsubnorm
 # ============================================================
 
-@router.message(Command('subnorm'))
+@router.message(Command('subnorm'), Command('подписка_норма'))
 async def cmd_subnorm(message: Message):
     user_id = message.from_user.id
 
@@ -646,7 +685,7 @@ async def cmd_subnorm(message: Message):
     )
     logger.info(f"🔔 {user_id} подписался на уведомления о норме")
 
-@router.message(Command('unsubnorm'))
+@router.message(Command('unsubnorm'), Command('отписка_норма'))
 async def cmd_unsubnorm(message: Message):
     user_id = message.from_user.id
 
@@ -675,7 +714,7 @@ async def cmd_unsubnorm(message: Message):
 # 📖 /about
 # ============================================================
 
-@router.message(Command('about'))
+@router.message(Command('about'), Command('о_боте'), Command('инфо'))
 async def cmd_about(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if user_id is None:
@@ -708,7 +747,7 @@ async def cmd_about(message: Message):
 # 📖 /aboutme
 # ============================================================
 
-@router.message(Command('aboutme'))
+@router.message(Command('aboutme'), Command('обо_мне'), Command('я'))
 async def cmd_aboutme(message: Message):
     user = message.from_user
     if user is None:
@@ -769,7 +808,7 @@ async def cmd_aboutme(message: Message):
 # 📖 /update
 # ============================================================
 
-@router.message(Command('update'))
+@router.message(Command('update'), Command('обновить'))
 async def cmd_update(message: Message):
     user = message.from_user
     if user is None:
@@ -817,7 +856,7 @@ async def cmd_update(message: Message):
 # ⌨️ УПРАВЛЕНИЕ КЛАВИАТУРОЙ
 # ============================================================
 
-@router.message(Command('hide'))
+@router.message(Command('hide'), Command('скрыть'))
 async def cmd_hide(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if user_id is None:
@@ -832,7 +871,7 @@ async def cmd_hide(message: Message):
     )
     logger.info(f"👤 Пользователь {user_id} скрыл клавиатуру")
 
-@router.message(Command('menu'))
+@router.message(Command('menu'), Command('меню'))
 async def cmd_menu(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if user_id is None:
@@ -905,7 +944,7 @@ def _build_members_keyboard(page: int) -> tuple[str, InlineKeyboardMarkup]:
 
     return text, InlineKeyboardMarkup(inline_keyboard=buttons)
 
-@router.message(Command('members'))
+@router.message(Command('members'), Command('участники'), Command('состав'))
 async def cmd_members(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if user_id is None:
@@ -1001,7 +1040,7 @@ async def member_view_callback(callback: CallbackQuery):
         if "message is not modified" not in str(e):
             logger.error(f"Ошибка просмотра карточки: {e}")
 
-@router.message(Command('roles'))
+@router.message(Command('roles'), Command('роли'))
 async def cmd_roles(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if user_id is None:
@@ -1069,7 +1108,7 @@ async def cmd_roles(message: Message):
         reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons)
     )
 
-@router.message(Command('stats'))
+@router.message(Command('stats'), Command('стата'), Command('статистика'))
 async def cmd_stats(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if user_id is None:
@@ -1169,10 +1208,100 @@ async def back_to_seasons_list(callback: CallbackQuery):
             logger.error(f"Ошибка возврата к сезонам: {e}")
 
 # ============================================================
-# 📈 /mynorm (График активности)
+# 📈 /mynorm (График активности: столбики по дням + остаток до нормы)
 # ============================================================
 
-@router.message(Command('mynorm'))
+def _cleanup_graph(filepath: str):
+    """Удаляет временный png, не падая если файла уже нет."""
+    try:
+        if os.path.exists(filepath):
+            os.remove(filepath)
+    except OSError:
+        pass
+
+
+def _mynorm_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🔄 Обновить", callback_data="mynorm_refresh")]
+    ])
+
+
+_mynorm_last_render: dict = {}
+MYNORM_COOLDOWN = 3.0  # сек, чтобы не спамили кнопкой
+
+
+def _render_mynorm_chart(user_id: int) -> tuple:
+    """Рисует график активности и возвращает (путь к png, подпись)."""
+    current_count = get_message_count(user_id)
+    norm = get_messages_norm()
+    npndb = get_messages_norm_low()
+    week_days = get_week_daily_counts(user_id)
+
+    days = np.arange(1, len(week_days) + 1)
+    y_values = np.array([int(d.get("count", 0)) for d in week_days], dtype=int)
+    x_labels = [d.get("date", "") for d in week_days]
+    week_sum = int(y_values.sum())
+    start_label = x_labels[0] if x_labels else "—"
+
+    # Линии = сколько ЕЩЁ нужно набрать (ползут вниз по мере набора)
+    left_norm = max(0, norm - current_count)
+    left_npndb = max(0, npndb - current_count)
+
+    bars_max = int(y_values.max()) if len(y_values) else 0
+    top = max(bars_max, left_norm, left_npndb, 1)
+
+    plt.figure(figsize=(10, 6))
+    plt.bar(days, y_values, color='#2563eb', width=0.6, zorder=3)
+
+    for x, y in zip(days, y_values):
+        plt.text(x, y, str(int(y)), ha='center', va='bottom', fontsize=11, color='#1e3a8a',
+                 bbox=dict(facecolor='white', alpha=0.85, edgecolor='none', pad=1))
+
+    if left_norm > 0:
+        plt.axhline(y=left_norm, color='#16a34a', linestyle='--', linewidth=3, zorder=2,
+                    label=f'осталось {left_norm} до нормы ({norm})')
+    if left_npndb > 0:
+        plt.axhline(y=left_npndb, color='#dc2626', linestyle='--', linewidth=3, zorder=2,
+                    label=f'осталось {left_npndb} до НПНДБ ({npndb})')
+
+    plt.ylim(0, top * 1.15)
+    plt.xlim(0.3, len(days) + 0.7)
+
+    plt.title(f"{week_sum} сообщений с {start_label}", fontsize=20, pad=15)
+    plt.xlabel("Дни", fontsize=14)
+    plt.ylabel("Сообщения / остаток до цели", fontsize=14)
+
+    plt.xticks(days, x_labels, fontsize=12)
+    plt.yticks(fontsize=12)
+    plt.gca().yaxis.set_major_locator(MaxNLocator(integer=True))
+
+    plt.gca().spines['top'].set_visible(False)
+    plt.gca().spines['right'].set_visible(False)
+    plt.grid(axis='y', linestyle='--', alpha=0.6, zorder=0)
+
+    if left_norm > 0 or left_npndb > 0:
+        plt.legend(loc='upper right', fontsize=12, framealpha=0.9)
+
+    filepath = os.path.join(DATA_DIR, f"temp_graph_{user_id}.png")
+    plt.savefig(filepath, bbox_inches='tight')
+
+    norm_text = "🏁 норма набрана" if left_norm == 0 else f"осталось <b>{left_norm}</b>"
+    npndb_text = "🏁 НПНДБ набран" if left_npndb == 0 else f"осталось <b>{left_npndb}</b>"
+
+    caption = (
+        f"📊 <b>Ваша активность с {start_label}</b>\n\n"
+        f"📅 По дням: <b>{week_sum}</b>\n"
+        f"✅ Счётчик недели (с сб 21:00): <b>{current_count}</b>\n"
+        f"🎯 До нормы ({norm}): {norm_text}\n"
+        f"⚠️ До НПНДБ ({npndb}): {npndb_text}\n\n"
+        f"<i>Линии на графике — сколько ещё нужно набрать. Неделя стартует в субботу 21:00 МСК, "
+        f"столбик субботы — весь день.</i>"
+    )
+
+    return filepath, caption
+
+
+@router.message(Command('mynorm'), Command('майнорм'), Command('моя_норма'), Command('норма'))
 async def cmd_mynorm(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if not user_id:
@@ -1187,74 +1316,81 @@ async def cmd_mynorm(message: Message):
         await message.answer("⛔ Вы не зарегистрированы. Подайте заявку через /apply.")
         return
 
-    counters = load_counters()
-    current_count = get_message_count(user_id)
-    
-    norm = get_messages_norm()
-    npndb = get_messages_norm_low()
-
     msg = await message.answer("⏳ Строю ваш график...")
-    
+    filepath = os.path.join(DATA_DIR, f"temp_graph_{user_id}.png")
+
     try:
-        days = np.array([1, 2, 3, 4, 5, 6, 7])
-        
-        if current_count == 0:
-            y_values = np.array([0, 0, 0, 0, 0, 0, 0])
-        else:
-            peak = current_count
-            y_values = np.array([0, peak*0.4, peak*0.8, peak, peak*0.7, peak*0.3, peak*0.1])
-            y_values = np.round(y_values).astype(int)
-
-        X_Y_Spline = make_interp_spline(days, y_values)
-        X_ = np.linspace(days.min(), days.max(), 500)
-        Y_ = X_Y_Spline(X_)
-
-        plt.figure(figsize=(10, 6))
-        plt.plot(X_, Y_, color='#2563eb', linewidth=4)
-        plt.scatter(days, y_values, color='#2563eb', s=100, zorder=5)
-
-        plt.axhline(y=norm, color='#16a34a', linestyle='--', linewidth=3, label=f'норма ({norm})')
-        plt.axhline(y=npndb, color='#dc2626', linestyle='--', linewidth=3, label=f'нпндб ({npndb})')
-
-        plt.title(f"{current_count} сообщений за неделю", fontsize=20, pad=15)
-        plt.xlabel("Дни", fontsize=14)
-        plt.ylabel("Количество сообщений", fontsize=14)
-        
-        plt.xticks(days, [f"День {d}" for d in days], fontsize=12)
-        plt.yticks(fontsize=12)
-        
-        plt.text(7.1, norm, f'норма ({norm})', color='#16a34a', va='center', fontsize=12)
-        plt.text(7.1, npndb, f'нпндб ({npndb})', color='#dc2626', va='center', fontsize=12)
-        
-        plt.gca().spines['top'].set_visible(False)
-        plt.gca().spines['right'].set_visible(False)
-        plt.grid(axis='y', linestyle='--', alpha=0.7)
-        
-        filepath = os.path.join(DATA_DIR, f"temp_graph_{user_id}.png")
-        plt.savefig(filepath, bbox_inches='tight')
-        plt.close()
-
-        photo = FSInputFile(filepath)
+        filepath, caption = _render_mynorm_chart(user_id)
         await message.answer_photo(
-            photo,
-            caption=f"📊 <b>Ваша активность за неделю</b>\n\n"
-                    f"✅ Набрано: <b>{current_count}</b> сообщений\n"
-                    f"🎯 До нормы осталось: <b>{max(0, norm - current_count)}</b>\n"
-                    f"⚠️ До НПНДБ: <b>{max(0, npndb - current_count)}</b>",
-            parse_mode="HTML"
+            FSInputFile(filepath),
+            caption=caption,
+            parse_mode="HTML",
+            reply_markup=_mynorm_keyboard()
         )
         await msg.delete()
-        os.remove(filepath)
 
     except Exception as e:
         logger.error(f"❌ Ошибка графика для {user_id}: {e}")
         await msg.edit_text(f"❌ Произошла ошибка при построении графика: {e}")
 
+    finally:
+        plt.close()
+        _cleanup_graph(filepath)
+
+
+@router.callback_query(F.data == "mynorm_refresh")
+async def mynorm_refresh(callback: CallbackQuery):
+    user_id = callback.from_user.id
+
+    if callback.message.chat.id == GENERAL_CHAT_ID:
+        await _safe_answer(callback, "⛔ Во флуд-чате недоступно.", show_alert=True)
+        return
+
+    if not get_user_by_id(user_id):
+        await _safe_answer(callback, "⛔ Вы не зарегистрированы. Подайте заявку через /apply.", show_alert=True)
+        return
+
+    now = time.monotonic()
+    if now - _mynorm_last_render.get(user_id, 0.0) < MYNORM_COOLDOWN:
+        await _safe_answer(callback, "⏳ Подожди пару секунд.")
+        return
+    _mynorm_last_render[user_id] = now
+
+    filepath = os.path.join(DATA_DIR, f"temp_graph_{user_id}.png")
+
+    try:
+        filepath, caption = _render_mynorm_chart(user_id)
+        await _safe_answer(callback)  # гасим спиннер перед edit_media
+        media = InputMediaPhoto(media=FSInputFile(filepath), caption=caption, parse_mode="HTML")
+        await callback.message.edit_media(media=media, reply_markup=_mynorm_keyboard())
+
+    except TelegramBadRequest as e:
+        if "message is not modified" not in str(e):
+            logger.warning(f"⚠️ edit_media /mynorm упал ({e}), шлю новым сообщением")
+            try:
+                filepath, caption = _render_mynorm_chart(user_id)
+                await callback.message.answer_photo(
+                    FSInputFile(filepath),
+                    caption=caption,
+                    parse_mode="HTML",
+                    reply_markup=_mynorm_keyboard()
+                )
+            except Exception as inner:
+                logger.error(f"❌ Повторная отправка /mynorm: {inner}")
+
+    except Exception as e:
+        logger.error(f"❌ Ошибка обновления графика для {user_id}: {e}")
+        await _safe_answer(callback, "❌ Не удалось обновить график.", show_alert=True)
+
+    finally:
+        plt.close()
+        _cleanup_graph(filepath)
+
 # ============================================================
 # 📜 /history (История)
 # ============================================================
 
-@router.message(Command('history'))
+@router.message(Command('history'), Command('история'))
 async def cmd_history(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if not user_id:

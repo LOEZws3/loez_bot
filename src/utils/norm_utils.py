@@ -1,5 +1,5 @@
 """
-Утилита для определения категории юзера по норме.
+Утилита для определения категории юзера по норме (ЭТАП 3: по флуду).
 Используется для плашек в /members, /users, /checknorm.
 """
 
@@ -22,18 +22,18 @@ CATEGORY_REST = 'rest'      # ⏳ в ресте
 CATEGORY_UNKNOWN = 'unknown'  # ?
 
 
-def get_user_category(user_id: int) -> str:
+def get_user_category(user_id: int, chat_id: int = None) -> str:
     """
-    Определяет категорию юзера за текущую неделю.
+    Определяет категорию юзера за текущую неделю во флуде.
     """
     # Нью?
-    if is_new_user(user_id, days=7):
+    if is_new_user(user_id, days=7, chat_id=chat_id):
         return CATEGORY_NEW
 
     # В ресте?
     try:
         from utils.role_utils import load_roles_status
-        data = load_roles_status()
+        data = load_roles_status(chat_id)
         for role_key, info in data.items():
             if isinstance(info, dict) and info.get('owner_id') == user_id:
                 if info.get('status') == 'рест':
@@ -43,7 +43,7 @@ def get_user_category(user_id: int) -> str:
         pass
 
     # Считаем норму
-    count = get_message_count(user_id)
+    count = get_message_count(user_id, chat_id)
     norm = get_messages_norm()
     norm_low = get_messages_norm_low()
 
@@ -78,13 +78,13 @@ def get_category_label(category: str) -> str:
     }.get(category, '')
 
 
-def get_all_categorized() -> dict:
+def get_all_categorized(chat_id: int = None) -> dict:
     """
-    Возвращает {category: [(user_id, count), ...]} для всех зарегистрированных.
+    Возвращает {category: [(user_id, count), ...]} для всех зарегистрированных во флуде.
     """
     from utils.user_utils import load_users
 
-    counts = get_all_counts()
+    counts = get_all_counts(chat_id)
     norm = get_messages_norm()
     norm_low = get_messages_norm_low()
 
@@ -96,12 +96,12 @@ def get_all_categorized() -> dict:
         CATEGORY_REST: [],
     }
 
-    for u in load_users():
+    for u in load_users(chat_id):
         uid = u.get('id')
         if not uid:
             continue
 
-        category = get_user_category(uid)
+        category = get_user_category(uid, chat_id)
         count = counts.get(str(uid), 0)
 
         if category in result:

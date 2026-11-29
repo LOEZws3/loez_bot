@@ -42,7 +42,7 @@ USERS_PER_PAGE = 30
 class UserStatsStates(StatesGroup):
     waiting_for_user_id = State()
 
-@router.message(Command('userstats'))
+@router.message(Command('userstats'), Command('стата_юзера'))
 async def cmd_userstats(message: Message, state: FSMContext):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -233,7 +233,7 @@ async def cancel_reset_callback(callback: CallbackQuery):
 # 📝 РЕГИСТРАЦИЯ И РОЛИ
 # ============================================================
 
-@router.message(Command('admins'))
+@router.message(Command('admins'), Command('админы'), Command('администрация'))
 async def cmd_admins(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -301,7 +301,7 @@ def _build_users_page(page: int) -> tuple[str, InlineKeyboardMarkup]:
     keyboard = InlineKeyboardMarkup(inline_keyboard=buttons) if buttons else None
     return text, keyboard
 
-@router.message(Command('users'))
+@router.message(Command('users'), Command('юзеры'), Command('пользователи'))
 async def cmd_users(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -349,7 +349,7 @@ async def users_ignore_callback(callback: CallbackQuery):
 # 📝 ОСТАЛЬНЫЕ КОМАНДЫ
 # ============================================================
 
-@router.message(Command('adduser'))
+@router.message(Command('adduser'), Command('добавить_юзера'))
 async def cmd_adduser(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -383,7 +383,7 @@ async def cmd_adduser(message: Message):
     else:
         await message.answer("❌ Ошибка при добавлении.")
 
-@router.message(Command('removeuser'))
+@router.message(Command('removeuser'), Command('удалить_юзера'))
 async def cmd_removeuser(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -411,7 +411,7 @@ async def cmd_removeuser(message: Message):
     else:
         await message.answer(f"❌ Пользователь с ID {remove_user_id} не найден.")
 
-@router.message(Command('resetuser'))
+@router.message(Command('resetuser'), Command('сбросить_юзера'))
 async def cmd_resetuser(message: Message):
     admin_id = message.from_user.id
     if not is_admin(admin_id):
@@ -452,7 +452,7 @@ async def cmd_resetuser(message: Message):
     else:
         await message.answer(f"ℹ️ Пользователь {target_id} не найден.")
 
-@router.message(Command('refresh'))
+@router.message(Command('refresh'), Command('обновить_список'))
 async def cmd_refresh(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -467,7 +467,7 @@ async def cmd_refresh(message: Message):
     else:
         await message.answer(text, reply_markup=get_main_keyboard(user_id, message.chat.id))
 
-@router.message(Command('find'))
+@router.message(Command('find'), Command('найти'))
 async def cmd_find(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -521,7 +521,7 @@ async def cmd_find(message: Message):
     else:
         await message.answer(text, parse_mode="HTML", reply_markup=get_main_keyboard(user_id, message.chat.id))
 
-@router.message(Command('finduser'))
+@router.message(Command('finduser'), Command('найти_юзера'))
 async def cmd_finduser(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -551,7 +551,7 @@ async def cmd_finduser(message: Message):
     else:
         await message.answer(text, parse_mode="HTML", reply_markup=get_main_keyboard(user_id, message.chat.id))
 
-@router.message(Command('close'))
+@router.message(Command('close'), Command('закрыть_набор'))
 async def cmd_close(message: Message):
     user_id = message.from_user.id
     if not is_owner(user_id):
@@ -562,7 +562,7 @@ async def cmd_close(message: Message):
     set_closed_mode(True)
     await message.answer("🔒 Набор ролей закрыт.")
 
-@router.message(Command('open'))
+@router.message(Command('open'), Command('открыть_набор'))
 async def cmd_open(message: Message):
     user_id = message.from_user.id
     if not is_owner(user_id):
@@ -580,7 +580,7 @@ async def cmd_open(message: Message):
 class MessageAllStates(StatesGroup):
     waiting_for_text = State()
 
-@router.message(Command('message_all'))
+@router.message(Command('message_all'), Command('рассылка'))
 async def cmd_message_all(message: Message, state: FSMContext):
     user_id = message.from_user.id
     if not is_owner(user_id):
@@ -652,7 +652,7 @@ async def do_message_all(message: Message, state: FSMContext):
     )
     logger.info(f"Владелец {user_id} сделал рассылку: {sent} ок, {failed} ошибок")
 
-@router.message(Command('sync_norm'))
+@router.message(Command('sync_norm'), Command('начислить_норму'))
 async def cmd_sync_norm(message: Message):
     """Ручное начисление нормы (только владелец)"""
     user_id = message.from_user.id

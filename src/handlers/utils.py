@@ -1,35 +1,39 @@
+"""
+Вспомогательные утилиты хендлеров (ЭТАП 3).
+
+- Отписавшиеся от калов: глобальный файл general_flood_info/unsubscribed_calls.json
+- Заявки на рест: файл флуда flood_personal/{chat_id}/system/rest_requests.json
+"""
+
 import os
-import json
 import datetime
 import calendar
+
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 
-UNSUBSCRIBED_FILE = "data/users/unsubscribed_calls.json"
-REST_REQUESTS_FILE = "data/requests/rest_requests.json"
+from config import UNSUBSCRIBED_GLOBAL_FILE, get_flood_system_dir
+from utils.parsers import load_json, save_json
+
+# ЭТАП 3: отписки глобальные (юзер один на всех флудах)
+UNSUBSCRIBED_FILE = UNSUBSCRIBED_GLOBAL_FILE
+
+
+def rest_requests_file(chat_id: int = None) -> str:
+    """Путь к rest_requests.json конкретного флуда."""
+    return os.path.join(get_flood_system_dir(chat_id), 'rest_requests.json')
 
 
 # ======================== ОТПИСАВШИЕСЯ ОТ КАЛОВ ========================
 
 def load_unsubscribed() -> dict:
-    try:
-        os.makedirs(os.path.dirname(UNSUBSCRIBED_FILE), exist_ok=True)
-        with open(UNSUBSCRIBED_FILE, 'r', encoding='utf-8') as f:
-            data = json.load(f)
-        if not isinstance(data, dict):
-            return {}
-        return data
-    except (FileNotFoundError, json.JSONDecodeError, IOError):
+    data = load_json(UNSUBSCRIBED_FILE, default={})
+    if not isinstance(data, dict):
         return {}
+    return data
 
 
 def save_unsubscribed(data: dict) -> bool:
-    try:
-        os.makedirs(os.path.dirname(UNSUBSCRIBED_FILE), exist_ok=True)
-        with open(UNSUBSCRIBED_FILE, 'w', encoding='utf-8') as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-        return True
-    except Exception:
-        return False
+    return save_json(UNSUBSCRIBED_FILE, data)
 
 
 def is_unsubscribed(user_id: int) -> bool:
@@ -51,60 +55,49 @@ def remove_unsubscribed(user_id: int) -> bool:
     return True
 
 
-# ======================== ЗАЯВКИ НА РЕСТ ========================
+# ======================== ЗАЯВКИ НА РЕСТ (по флуду) ========================
 
-def load_rest_requests() -> dict:
-    try:
-        os.makedirs(os.path.dirname(REST_REQUESTS_FILE), exist_ok=True)
-        with open(REST_REQUESTS_FILE, 'r', encoding='utf-8') as f:
-            data = json.load(f)
-        if not isinstance(data, dict):
-            return {}
-        return data
-    except (FileNotFoundError, json.JSONDecodeError, IOError):
+def load_rest_requests(chat_id: int = None) -> dict:
+    data = load_json(rest_requests_file(chat_id), default={})
+    if not isinstance(data, dict):
         return {}
+    return data
 
 
-def save_rest_requests(data: dict) -> bool:
-    try:
-        os.makedirs(os.path.dirname(REST_REQUESTS_FILE), exist_ok=True)
-        with open(REST_REQUESTS_FILE, 'w', encoding='utf-8') as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-        return True
-    except Exception:
-        return False
+def save_rest_requests(data: dict, chat_id: int = None) -> bool:
+    return save_json(rest_requests_file(chat_id), data)
 
 
-def get_rest_request(user_id: int) -> dict:
-    data = load_rest_requests()
+def get_rest_request(user_id: int, chat_id: int = None) -> dict:
+    data = load_rest_requests(chat_id)
     return data.get(str(user_id), {})
 
 
-def add_rest_request(user_id: int, request_data: dict) -> bool:
-    data = load_rest_requests()
+def add_rest_request(user_id: int, request_data: dict, chat_id: int = None) -> bool:
+    data = load_rest_requests(chat_id)
     data[str(user_id)] = request_data
-    return save_rest_requests(data)
+    return save_rest_requests(data, chat_id)
 
 
-def remove_rest_request(user_id: int) -> bool:
-    data = load_rest_requests()
+def remove_rest_request(user_id: int, chat_id: int = None) -> bool:
+    data = load_rest_requests(chat_id)
     if str(user_id) in data:
         del data[str(user_id)]
-        return save_rest_requests(data)
+        return save_rest_requests(data, chat_id)
     return True
 
 
-def update_rest_request(user_id: int, key: str, value) -> bool:
-    data = load_rest_requests()
+def update_rest_request(user_id: int, key: str, value, chat_id: int = None) -> bool:
+    data = load_rest_requests(chat_id)
     uid_str = str(user_id)
     if uid_str not in data:
         return False
     data[uid_str][key] = value
-    return save_rest_requests(data)
+    return save_rest_requests(data, chat_id)
 
 
-def get_pending_rests() -> list:
-    data = load_rest_requests()
+def get_pending_rests(chat_id: int = None) -> list:
+    data = load_rest_requests(chat_id)
     result = []
     for uid_str, req in data.items():
         if isinstance(req, dict) and req.get('status') == 'pending':

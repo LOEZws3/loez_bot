@@ -1,11 +1,12 @@
 import os
 import logging
 import aiohttp
-from config import DATA_DIR, ELEVENLABS_API_KEY, USE_PROXY, PRIORITY_PROXY
+from config import ENGINE_TTS_DIR, ELEVENLABS_API_KEY, USE_PROXY, PRIORITY_PROXY
 
 logger = logging.getLogger(__name__)
 
-TTS_DIR = os.path.join(DATA_DIR, 'tts')
+# ЭТАП 3: кэш TTS — движковый (data/system/tts)
+TTS_DIR = ENGINE_TTS_DIR
 os.makedirs(TTS_DIR, exist_ok=True)
 
 # Топовые голоса для русского языка в ElevenLabs

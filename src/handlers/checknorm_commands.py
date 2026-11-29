@@ -20,9 +20,9 @@ from utils.admin_utils import is_admin, get_admin_rank
 from utils.user_utils import load_users, get_user_by_id, update_user_info
 from utils.norm_utils import (
     CATEGORY_GOOD, CATEGORY_WARN, CATEGORY_BAN,
-    get_user_category,
 )
 from utils.counters import get_message_count, is_new_user
+from utils.flood_resolver import is_known_flood
 from utils.settings_utils import (
     get_messages_norm, get_messages_norm_low,
     get_warns_accumulate,
@@ -230,11 +230,26 @@ def _build_commands(admin_id: int) -> list:
     return commands
 
 
-@router.message(Command('checknorm'))
+def _build_summary(users_by_cat: dict, norm: int, norm_low: int) -> str:
+    """Сводка: наказываемые + кто в расчёт не входит (но виден админу)."""
+    return (
+        f"📊 <b>Проверка нормы за неделю</b>\n"
+        f"Норма: <b>{norm}</b> · НПНДБ: <b>{norm_low}</b>\n\n"
+        f"⚠️ Варн: <b>{len(users_by_cat.get(CATEGORY_WARN, []))}</b>\n"
+        f"🚫 Бан: <b>{len(users_by_cat.get(CATEGORY_BAN, []))}</b>\n"
+        f"✅ Хороших: <b>{len(users_by_cat.get(CATEGORY_GOOD, []))}</b>\n\n"
+        f"<i>В расчёт наказаний не идут:</i>\n"
+        f"👶 Нью (&lt;7 дней): {len(users_by_cat.get('new', []))}\n"
+        f"⏳ Рест: {len(users_by_cat.get('rest', []))}\n"
+        f"⭕ Без роли: {len(users_by_cat.get('no_role', []))}"
+    )
+
+
+@router.message(Command('checknorm'), Command('чекнорм'), Command('проверка_нормы'), Command('чистка'))
 async def cmd_checknorm(message: Message, state: FSMContext = None):
     user_id = message.from_user.id
 
-    if message.chat.id != GENERAL_CHAT_ID:
+    if not (message.chat.id == GENERAL_CHAT_ID or is_known_flood(message.chat.id)):
         await message.answer("⛔ Эта команда доступна только во флуд-чате.")
         return
 
@@ -266,29 +281,50 @@ async def cmd_checknorm(message: Message, state: FSMContext = None):
     norm_low = get_messages_norm_low()
 
     users = load_users()
-    users_by_cat = {CATEGORY_WARN: [], CATEGORY_BAN: [], CATEGORY_GOOD: []}
+    users_by_cat = {
+        CATEGORY_WARN: [], CATEGORY_BAN: [], CATEGORY_GOOD: [],
+        'new': [], 'rest': [], 'no_role': [],
+    }
 
     for u in users:
         uid = u.get('id')
         if not uid:
             continue
-        if is_new_user(uid, days=7):
-            continue
-        if u.get('rest', False):
-            continue
 
-        # 🚀 ФИКС: Пропускаем тех, у кого нет роли (чтобы не банить тех, кого еще не приняли)
+        count = get_message_count(uid)
+
+        # Нет роли = ещё не принят. Не наказываем, но показываем в сводке.
         role = u.get('role')
         if not role or str(role) == '0':
+            users_by_cat['no_role'].append((uid, count))
             continue
 
-        try:
-            cat = get_user_category(uid)
-        except Exception:
+        # В ресте — не наказываем, показываем отдельно
+        if u.get('rest', False):
+            users_by_cat['rest'].append((uid, count))
             continue
-        if cat in users_by_cat:
-            count = get_message_count(uid)
-            users_by_cat[cat].append((uid, count))
+
+        # Новичок — не наказываем, показываем отдельно
+        if is_new_user(uid, days=7):
+            users_by_cat['new'].append((uid, count))
+            continue
+
+        # Категория строго по цифрам за текущую неделю (сб 21:00 → сб 21:00)
+        if count >= norm:
+            users_by_cat[CATEGORY_GOOD].append((uid, count))
+        elif count >= norm_low:
+            users_by_cat[CATEGORY_WARN].append((uid, count))
+        else:
+            users_by_cat[CATEGORY_BAN].append((uid, count))
+
+    warn_count = len(users_by_cat[CATEGORY_WARN])
+    ban_count = len(users_by_cat[CATEGORY_BAN])
+    good_count = len(users_by_cat[CATEGORY_GOOD])
+    logger.info(
+        f"📊 /checknorm chat={message.chat.id}: warn={warn_count}, ban={ban_count}, "
+        f"good={good_count}, new={len(users_by_cat['new'])}, rest={len(users_by_cat['rest'])}, "
+        f"no_role={len(users_by_cat['no_role'])}"
+    )
 
     # Обновляем ники из Telegram перед показом
     all_targets = users_by_cat[CATEGORY_WARN] + users_by_cat[CATEGORY_BAN]
@@ -310,7 +346,9 @@ async def cmd_checknorm(message: Message, state: FSMContext = None):
 
     if not selected:
         await message.answer(
-            f"✅ <b>Все молодцы!</b>\n\nНорма: {norm} соо\nНПНДБ: {norm_low} соо\nПроблемных нет.",
+            _build_summary(users_by_cat, norm, norm_low)
+            + "\n\n✅ <b>Целей на наказание нет.</b>\n"
+              "<i>Если ждал кого-то в списке — проверь роль, рест и дату входа.</i>",
             parse_mode="HTML"
         )
         return
@@ -325,18 +363,11 @@ async def cmd_checknorm(message: Message, state: FSMContext = None):
         'page': 0,
     }
 
-    warn_count = len(users_by_cat[CATEGORY_WARN])
-    ban_count = len(users_by_cat[CATEGORY_BAN])
-    good_count = len(users_by_cat[CATEGORY_GOOD])
-
     await message.answer(
-        f"📊 <b>Проверка нормы за неделю</b>\n\n"
-        f"⚠️ Варн: {warn_count}\n"
-        f"🚫 Бан: {ban_count}\n"
-        f"✅ Хороших: {good_count}\n\n"
-        f"Все отмечены ✅ по умолчанию.\n"
-        f"Нажмите на юзера чтобы исключить (станет ❌).\n\n"
-        f"⏰ У вас 15 минут на завершение.",
+        _build_summary(users_by_cat, norm, norm_low)
+        + "\n\nВсе целыми отмечены ✅ по умолчанию.\n"
+          "Нажмите на юзера чтобы исключить (станет ❌).\n\n"
+          "⏰ У вас 15 минут на завершение.",
         parse_mode="HTML",
         reply_markup=_build_checklist_keyboard(user_id)
     )

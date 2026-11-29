@@ -1,12 +1,12 @@
 import os
 import json
 import logging
-from config import DATA_DIR
+from config import USERS_HISTORY_GLOBAL_DIR
 
 logger = logging.getLogger(__name__)
 
-# Используем os.path.join вместо /
-HISTORY_DIR = os.path.join(DATA_DIR, "users_history")
+# ЭТАП 3: история юзера глобальная (общая для всех флудов)
+HISTORY_DIR = USERS_HISTORY_GLOBAL_DIR
 
 def ensure_history_dir():
     """Создаёт папку для истории, если её нет"""

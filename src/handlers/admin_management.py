@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 admin_logger = logging.getLogger('admin_actions')  # ⚠️ Логгер для действий админов
 router = Router()
 
-@router.message(Command('promote'))
+@router.message(Command('promote'), Command('повысить'))
 async def cmd_promote(message: Message):
     """Повысить пользователя до администратора (только владелец)"""
     user_id = message.from_user.id
@@ -43,7 +43,7 @@ async def cmd_promote(message: Message):
     else:
         await message.answer("❌ Ошибка при добавлении администратора.")
 
-@router.message(Command('demote'))
+@router.message(Command('demote'), Command('понизить'))
 async def cmd_demote(message: Message):
     """Понизить администратора (только владелец)"""
     user_id = message.from_user.id
@@ -77,7 +77,7 @@ async def cmd_demote(message: Message):
     else:
         await message.answer("❌ Ошибка при понижении администратора.")
 
-@router.message(Command('setrank'))
+@router.message(Command('setrank'), Command('установить_ранг'))
 async def cmd_setrank(message: Message):
     """Назначить ранг (только владелец). Работает и для новых юзеров."""
     user_id = message.from_user.id
@@ -135,7 +135,7 @@ async def cmd_setrank(message: Message):
     else:
         await message.answer("❌ Ошибка при назначении ранга.")
 
-@router.message(Command('admins'))
+@router.message(Command('admins'), Command('админы'), Command('администрация'))
 async def cmd_admins(message: Message):
     """Список администраторов"""
     user_id = message.from_user.id

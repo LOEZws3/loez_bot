@@ -13,6 +13,7 @@ from .apply_handlers import router as apply_router
 from .clear_me import router as clear_me_router
 from .checknorm_commands import router as checknorm_router
 from .chat_member import router as chat_member_router
+from .petitions import router as petitions_router
 
 routers = [
     base_commands_router,
@@ -30,4 +31,56 @@ routers = [
     clear_me_router,
     checknorm_router,
     chat_member_router,
+    petitions_router,
 ]
+
+# ============================================================
+# 🆕 ЭТАП 3: контекст флуда на каждом роутере
+# ============================================================
+# Устанавливаем chat_id флуда в ContextVar перед обработкой update,
+# чтобы утилиты данных сами брали нужный флуд без правки 276 вызовов.
+# main.py трогать не нужно: список роутеров берётся отсюда.
+
+from middlewares.flood_context import FloodContextMiddleware
+
+_flood_context_middleware = FloodContextMiddleware()
+
+for _router in routers:
+    for _observer_name in ('message', 'edited_message', 'callback_query',
+                           'chat_member', 'my_chat_member'):
+        _observer = getattr(_router, _observer_name, None)
+        if _observer is None:
+            continue
+        try:
+            _observer.outer_middleware(_flood_context_middleware)
+        except Exception:
+            pass
+
+# P3: одноразовый запуск фонового Self-Check при первом update
+from middlewares.self_check_starter import SelfCheckStarterMiddleware
+
+_self_check_middleware = SelfCheckStarterMiddleware()
+
+for _router in routers:
+    _observer = getattr(_router, 'message', None)
+    if _observer is None:
+        continue
+    try:
+        _observer.outer_middleware(_self_check_middleware)
+    except Exception:
+        pass
+
+# P5: фид для консоли наблюдения (внутренний middleware — после FSM-слоя)
+from middlewares.console_feed import ConsoleFeedMiddleware
+
+_console_feed_middleware = ConsoleFeedMiddleware()
+
+for _router in routers:
+    for _observer_name in ('message', 'edited_message', 'callback_query'):
+        _observer = getattr(_router, _observer_name, None)
+        if _observer is None:
+            continue
+        try:
+            _observer.middleware(_console_feed_middleware)
+        except Exception:
+            pass

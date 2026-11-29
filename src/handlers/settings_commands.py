@@ -60,7 +60,7 @@ def _build_settings_keyboard(settings):
         ],
     ])
 
-@router.message(Command('settings'))
+@router.message(Command('settings'), Command('настройки'))
 async def cmd_settings(message: Message):
     user_id = message.from_user.id
     if not is_owner(user_id):

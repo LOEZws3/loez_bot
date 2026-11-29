@@ -1,8 +1,9 @@
 """
-Утилита для работы с варнами.
-Файл: data/system/warns.json
+Утилита для работы с варнами (ЭТАП 3: варны принадлежат флуду).
 
-Формат:
+Файл: data/flood_personal/{chat_id}/system/warns.json
+
+Формат (не менялся):
 {
     "8076284478": [
         {
@@ -21,59 +22,53 @@
 """
 
 import os
-import json
 import datetime
 import logging
 
-from config import DATA_DIR
+from config import get_flood_system_dir
+from utils.parsers import load_json, save_json
 
 logger = logging.getLogger(__name__)
-
-WARNS_FILE = os.path.join(DATA_DIR, 'system', 'warns.json')
 
 # Дефолт: 7 дней = 10080 минут
 DEFAULT_WARN_MINUTES = 7 * 24 * 60
 
-def load_warns() -> dict:
-    try:
-        os.makedirs(os.path.dirname(WARNS_FILE), exist_ok=True)
-        if not os.path.exists(WARNS_FILE):
-            return {}
-        with open(WARNS_FILE, 'r', encoding='utf-8') as f:
-            data = json.load(f)
-        if not isinstance(data, dict):
-            return {}
-        return data
-    except (json.JSONDecodeError, IOError) as e:
-        logger.error(f"Ошибка чтения warns.json: {e}")
+
+def warns_file(chat_id: int = None) -> str:
+    """Путь к warns.json конкретного флуда."""
+    return os.path.join(get_flood_system_dir(chat_id), 'warns.json')
+
+
+def load_warns(chat_id: int = None) -> dict:
+    data = load_json(warns_file(chat_id), default={})
+    if not isinstance(data, dict):
         return {}
+    return data
 
-def save_warns(data: dict) -> bool:
-    try:
-        os.makedirs(os.path.dirname(WARNS_FILE), exist_ok=True)
-        with open(WARNS_FILE, 'w', encoding='utf-8') as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-        return True
-    except Exception as e:
-        logger.error(f"Ошибка сохранения warns.json: {e}")
-        return False
 
-def get_user_warns(user_id: int) -> list:
+def save_warns(data: dict, chat_id: int = None) -> bool:
+    return save_json(warns_file(chat_id), data)
+
+
+def get_user_warns(user_id: int, chat_id: int = None) -> list:
     """Все активные варны юзера."""
-    data = load_warns()
+    data = load_warns(chat_id)
     return data.get(str(user_id), [])
 
-def get_warns_count(user_id: int) -> int:
-    """Количество активных варнов."""
-    return len(get_user_warns(user_id))
 
-def add_warn(user_id: int, minutes: int, issued_by: int, reason: str = "") -> dict:
+def get_warns_count(user_id: int, chat_id: int = None) -> int:
+    """Количество активных варнов."""
+    return len(get_user_warns(user_id, chat_id))
+
+
+def add_warn(user_id: int, minutes: int, issued_by: int, reason: str = "",
+             chat_id: int = None) -> dict:
     """
-    Добавляет варн юзеру.
+    Добавляет варн юзеру во флуде.
     minutes — срок в МИНУТАХ (02.10.2026: было дни).
     Возвращает созданный варн.
     """
-    data = load_warns()
+    data = load_warns(chat_id)
     uid_str = str(user_id)
     if uid_str not in data or not isinstance(data[uid_str], list):
         data[uid_str] = []
@@ -94,36 +89,39 @@ def add_warn(user_id: int, minutes: int, issued_by: int, reason: str = "") -> di
         'duration_minutes': minutes,
     }
     data[uid_str].append(warn)
-    save_warns(data)
-    logger.info(f"⚠️ Варн #{new_id} выдан {user_id} на {minutes} мин")
+    save_warns(data, chat_id)
+    logger.info(f"⚠️ Варн #{new_id} выдан {user_id} на {minutes} мин (chat_id={chat_id})")
     return warn
 
-def remove_warn(user_id: int, warn_id: int) -> bool:
+
+def remove_warn(user_id: int, warn_id: int, chat_id: int = None) -> bool:
     """Удаляет конкретный варн."""
-    data = load_warns()
+    data = load_warns(chat_id)
     uid_str = str(user_id)
     if uid_str not in data:
         return False
     original_len = len(data[uid_str])
     data[uid_str] = [w for w in data[uid_str] if w.get('id') != warn_id]
     if len(data[uid_str]) < original_len:
-        save_warns(data)
+        save_warns(data, chat_id)
         return True
     return False
 
-def clear_user_warns(user_id: int) -> bool:
+
+def clear_user_warns(user_id: int, chat_id: int = None) -> bool:
     """Удаляет все варны юзера."""
-    data = load_warns()
+    data = load_warns(chat_id)
     uid_str = str(user_id)
     if uid_str in data:
         del data[uid_str]
-        save_warns(data)
+        save_warns(data, chat_id)
         return True
     return True
 
-def expire_old_warns() -> int:
+
+def expire_old_warns(chat_id: int = None) -> int:
     """Удаляет истёкшие варны. Возвращает количество удалённых."""
-    data = load_warns()
+    data = load_warns(chat_id)
     now = datetime.datetime.now()
     removed = 0
 
@@ -152,15 +150,16 @@ def expire_old_warns() -> int:
             data[uid_str] = new_list
 
     if removed > 0:
-        save_warns(data)
-        logger.info(f"🕐 Удалено истёкших варнов: {removed}")
+        save_warns(data, chat_id)
+        logger.info(f"🕐 Удалено истёкших варнов: {removed} (chat_id={chat_id})")
 
     return removed
 
-def get_last_warn_number(user_id: int, limit: int = 3) -> str:
+
+def get_last_warn_number(user_id: int, limit: int = 3, chat_id: int = None) -> str:
     """
     Возвращает текстовое описание: сколько варнов осталось до лимита.
     Например: '2 из 3'
     """
-    count = get_warns_count(user_id)
+    count = get_warns_count(user_id, chat_id)
     return f"{count} из {limit}"

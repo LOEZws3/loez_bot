@@ -137,6 +137,7 @@
         <button class="tab-btn" id="admin-tab-btn" style="display: none;" onclick="openTab('admin', this)">🔐 Админка</button>
         <button class="tab-btn" id="stats-tab-btn" style="display: none;" onclick="openTab('admin-stats', this)">📊 Стата</button>
         <button class="tab-btn" id="diag-tab-btn" style="display: none;" onclick="openTab('admin-diag', this)">🩺 Диаг</button>
+        <button class="tab-btn" id="console-tab-btn" style="display: none;" onclick="openTab('admin-console', this)">🖥️ Консоль</button>
     </div>
 
     <div id="profile" class="tab-content active">
@@ -218,6 +219,71 @@
         <div class="diag-grid" id="diag-container"></div>
         <button class="btn-primary" onclick="fetchAdminDiag()" style="margin-top: 20px;">🔄 Обновить данные</button>
         <a href="/api/admin/logs" target="_blank" class="btn-danger" style="display: block; text-align: center; text-decoration: none; box-sizing: border-box;">📥 Скачать последние 50 строк логов</a>
+    </div>
+
+    <div id="admin-console" class="tab-content">
+        <style>
+            #admin-console { --term-green: #00ff41; --term-dim: #0b6b1e; }
+            .term-wrap {
+                position: relative;
+                background: #0a0a0a;
+                border: 1px solid var(--term-dim);
+                border-radius: 10px;
+                padding: 14px 16px;
+                font-family: "Courier New", Consolas, monospace;
+                color: var(--term-green);
+                font-size: 13px;
+                line-height: 1.45;
+                overflow: hidden;
+                box-shadow: 0 0 24px rgba(0,255,65,.15) inset;
+            }
+            .term-wrap::after {
+                content: "";
+                position: absolute; inset: 0;
+                pointer-events: none;
+                background: repeating-linear-gradient(
+                    to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 2px,
+                    rgba(0,0,0,.28) 3px, rgba(0,0,0,0) 4px);
+                opacity: .55;
+            }
+            .term-head { color: #7dffa1; letter-spacing: 1px; margin-bottom: 8px; }
+            .term-line { white-space: pre-wrap; word-break: break-word; }
+            .term-line .ok { color: #00ff41; }
+            .term-line .warn { color: #ffd400; }
+            .term-line .err { color: #ff3b3b; }
+            .term-line .dim { color: #0b6b1e; }
+            .term-cursor::after {
+                content: "█"; margin-left: 2px; animation: termBlink 1s steps(1) infinite;
+            }
+            @keyframes termBlink { 0%,49% {opacity:1} 50%,100% {opacity:0} }
+            .term-controls { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+            .term-controls button {
+                background:#0a0a0a; color:var(--term-green);
+                border:1px solid var(--term-dim); border-radius:8px;
+                font-family:"Courier New",monospace; padding:8px 12px; font-size:12px;
+            }
+        </style>
+        <div class="section-title">🖥️ Консоль наблюдения</div>
+        <div class="term-wrap" id="term-wrap">
+            <div class="term-head">LOEZ_BOT :: MONITOR v1.0</div>
+            <div class="term-line term-cursor" id="term-status">initializing...</div>
+            <div class="term-line dim" id="term-sep">─────────────────────────────</div>
+            <div class="term-line" id="term-system"></div>
+            <div class="term-line" id="term-proxy"></div>
+            <div class="term-line" id="term-fsm"></div>
+            <div class="term-line" id="term-queue"></div>
+            <div class="term-line" id="term-tasks"></div>
+            <div class="term-line dim" id="term-sep2">──────── ERRORS / MESSAGES ────────</div>
+            <div class="term-line" id="term-errors"></div>
+            <div class="term-line" id="term-messages"></div>
+        </div>
+        <div class="term-controls">
+            <button id="term-pause" onclick="toggleConsolePause()">⏸️ Пауза</button>
+            <button onclick="refreshConsole()">🔄 Обновить сейчас</button>
+        </div>
+        <div style="color: var(--hint-color); font-size: 12px; margin-top: 10px;">
+            Автообновление: каждые 5 сек. Доступ: owner / admin (rank 1-2).
+        </div>
     </div>
 
     <!-- МОДАЛКИ -->
@@ -313,6 +379,99 @@
             if (tabName === 'admin') { document.getElementById('admin-container').innerHTML = getSkeletonHTML(3); fetchAdminRequests(); }
             if (tabName === 'admin-stats') fetchAdminStats();
             if (tabName === 'admin-diag') fetchAdminDiag(); 
+            if (tabName === 'admin-console') startConsole();
+        }
+
+        // ============================================================
+        // 🖥️ P5: КОНСОЛЬ НАБЛЮДЕНИЯ
+        // ============================================================
+        let consoleTimer = null;
+        let consolePaused = false;
+        let consoleTypeTimer = null;
+
+        function startConsole() {
+            if (consoleTimer) return;
+            refreshConsole();
+            consoleTimer = setInterval(() => { if (!consolePaused) refreshConsole(); }, 5000);
+        }
+
+        function stopConsole() {
+            if (consoleTimer) { clearInterval(consoleTimer); consoleTimer = null; }
+        }
+
+        function toggleConsolePause() {
+            consolePaused = !consolePaused;
+            const btn = document.getElementById('term-pause');
+            if (btn) btn.innerText = consolePaused ? '▶️ Продолжить' : '⏸️ Пауза';
+        }
+
+        function typeTerminal(el, text) {
+            if (!el) return;
+            if (consoleTypeTimer) { clearInterval(consoleTypeTimer); consoleTypeTimer = null; }
+            let i = 0;
+            el.textContent = '';
+            consoleTypeTimer = setInterval(() => {
+                i += 2;
+                el.textContent = text.slice(0, i);
+                if (i >= text.length) { clearInterval(consoleTypeTimer); consoleTypeTimer = null; }
+            }, 12);
+        }
+
+        function fmtUptime(sec) {
+            sec = Math.max(0, parseInt(sec || 0));
+            const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+            return (d ? d + 'd ' : '') + String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+        }
+
+        async function refreshConsole() {
+            const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+            try {
+                const reqs = [
+                    fetch('/api/console/status', { headers: getHeaders() }).then(r => r.json()),
+                    fetch('/api/console/errors', { headers: getHeaders() }).then(r => r.json()),
+                    fetch('/api/console/fsm_sessions', { headers: getHeaders() }).then(r => r.json()),
+                    fetch('/api/console/requests_queue', { headers: getHeaders() }).then(r => r.json()),
+                    fetch('/api/console/system_load', { headers: getHeaders() }).then(r => r.json()),
+                    fetch('/api/console/recent_messages', { headers: getHeaders() }).then(r => r.json()),
+                    fetch('/api/console/background_tasks', { headers: getHeaders() }).then(r => r.json()),
+                ];
+                const [st, er, fsm, q, load, msg, tasks] = await Promise.all(reqs);
+
+                const alive = st.heartbeat_age_seconds !== null && st.heartbeat_age_seconds < 300;
+                typeTerminal(document.getElementById('term-status'),
+                    '> BOT ' + (alive ? 'ONLINE' : 'NO SIGNAL') +
+                    ' | uptime ' + fmtUptime(st.uptime_seconds) +
+                    ' | hb ' + (st.heartbeat_age_seconds === null ? 'n/a' : st.heartbeat_age_seconds + 's') +
+                    ' | pid ' + st.pid);
+
+                const l = load.load || {};
+                set('term-system', '> CPU ' + (l.cpu_percent ?? '?') + '%  RAM ' + (l.ram_percent ?? '?') +
+                    '% (' + (l.ram_used_mb ?? '?') + '/' + (l.ram_total_mb ?? '?') + ' MB)  PROC ' +
+                    (l.process_ram_mb ?? '?') + ' MB  THREADS ' + (l.threads ?? '?'));
+
+                const p = st.proxy || {};
+                set('term-proxy', '> PROXY ' + (p.enabled ? (p.ping_ms === null ? 'DEAD (' + (p.error || 'no answer') + ')' : 'OK ' + p.ping_ms + ' ms') : 'OFF'));
+
+                const sessions = (fsm.sessions || []);
+                const fsmPreview = sessions.slice(0, 3).map(s => s.user_id + ':' + s.state).join('  ');
+                set('term-fsm', '> FSM ACTIVE ' + sessions.length + (fsmPreview ? '  [' + fsmPreview + ']' : ''));
+
+                const qIds = (q.requests || []).slice(0, 8).map(r => '#' + r.id).join(' ');
+                set('term-queue', '> QUEUE pending ' + (q.count || 0) + (qIds ? '  ' + qIds : ''));
+
+                const taskNames = { alive: '✅', unknown: '⚠️', not_observable: '▫️' };
+                set('term-tasks', '> TASKS ' + (tasks.tasks || []).map(t => (taskNames[t.status] || '?') + ' ' + t.name).join(' | '));
+
+                const errs = (er.errors || []).slice(-3);
+                set('term-errors', errs.length ? errs.map(e => '! ' + e.slice(0, 90)).join('\n') : '✓ errors: none');
+
+                const msgs = (msg.messages || []).slice(0, 3);
+                set('term-messages', msgs.length
+                    ? msgs.map(m => '· ' + m.time + ' uid ' + m.user_id + ' @' + m.chat_id + '  ' + (m.text || '').slice(0, 40)).join('\n')
+                    : '· сообщений пока нет');
+            } catch (e) {
+                typeTerminal(document.getElementById('term-status'), '> CONNECTION ERROR: ' + e);
+            }
         }
 
         const getHeaders = () => ({ 'Content-Type': 'application/json', 'X-Telegram-Init-Data': tg.initData || '' });
@@ -367,6 +526,8 @@
                     document.getElementById('admin-tab-btn').style.display = 'block';
                     document.getElementById('stats-tab-btn').style.display = 'block';
                     document.getElementById('diag-tab-btn').style.display = 'block'; 
+                    const consoleBtn = document.getElementById('console-tab-btn');
+                    if (consoleBtn) consoleBtn.style.display = 'block';
                 }
                 const container = document.getElementById('profile-data');
                 if (data.status === 'ok') {

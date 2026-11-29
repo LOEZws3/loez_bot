@@ -308,11 +308,12 @@ def _build_diag_report(user_id: int) -> tuple[str, InlineKeyboardMarkup]:
         [InlineKeyboardButton(text="📦 Сделать БЭКАП (ZIP)", callback_data="diag_backup")],
         [InlineKeyboardButton(text="🧹 Очистить кэш", callback_data="diag_clear_cache")],
         [InlineKeyboardButton(text="🛠️ Починить связи", callback_data="diag_fix_integrity")],
+        [InlineKeyboardButton(text="🔍 Self-Check", callback_data="diag_selfcheck")],
         [InlineKeyboardButton(text="🔄 Обновить отчёт", callback_data="diag_refresh")]
     ])
     return report, keyboard
 
-@router.message(Command('diag'))
+@router.message(Command('diag'), Command('диагностика'), Command('диаг'))
 async def cmd_diag(message: Message):
     if not is_owner(message.from_user.id):
         await message.answer("⛔ Доступ запрещён. Только для владельца.")
@@ -364,7 +365,7 @@ async def cmd_test_tts(message: Message):
         logger.error(f"❌ Ошибка TTS: {e}")
         await msg.edit_text(f"❌ Ошибка генерации голоса: {e}\n\nПроверь:\n1. Правильно ли указан ELEVENLABS_API_KEY\n2. Работает ли прокси")
 
-@router.message(Command('ping'))
+@router.message(Command('ping'), Command('пинг'))
 async def cmd_ping(message: Message):
     if not is_owner(message.from_user.id):
         return
@@ -374,7 +375,7 @@ async def cmd_ping(message: Message):
     latency = int((end - start) * 1000)
     await msg.edit_text(f"🏓 <b>Pong!</b>\nЗадержка API: <b>{latency} мс</b>", parse_mode="HTML")
 
-@router.message(Command('logs'))
+@router.message(Command('logs'), Command('логи'))
 async def cmd_logs(message: Message):
     if not is_owner(message.from_user.id):
         return
@@ -404,7 +405,7 @@ async def cmd_logs(message: Message):
     except Exception as e:
         await message.answer(f"❌ Ошибка чтения логов: {e}")
 
-@router.message(Command('warns'))
+@router.message(Command('warns'), Command('варны'))
 async def cmd_warns(message: Message):
     if not is_owner(message.from_user.id):
         return
@@ -474,6 +475,34 @@ async def diag_refresh(callback: CallbackQuery):
         if "there is no text in the message to edit" in str(e):
             await callback.message.delete()
             await callback.message.answer(text, parse_mode="HTML", reply_markup=keyboard)
+
+@router.callback_query(F.data == "diag_selfcheck")
+async def diag_selfcheck(callback: CallbackQuery):
+    """P3: тотальный Self-Check по кнопке."""
+    await _safe_answer(callback, "🔍 Проверяю...")
+    if not is_owner(callback.from_user.id):
+        return
+
+    from utils.self_check_utils import run_self_check, format_report
+
+    text = "🔍 <b>SELF-CHECK</b>\n\n⏳ Собираю данные..."
+    try:
+        msg = await callback.message.edit_text(text, parse_mode="HTML")
+    except TelegramBadRequest:
+        msg = await callback.message.answer(text, parse_mode="HTML")
+
+    try:
+        result = await run_self_check()
+        report = format_report(result)
+        back_kb = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🔄 Прогнать ещё", callback_data="diag_selfcheck")],
+            [InlineKeyboardButton(text="🔙 Назад в /diag", callback_data="diag_refresh")],
+        ])
+        await msg.edit_text(report, parse_mode="HTML", reply_markup=back_kb)
+    except Exception as e:
+        logger.error(f"❌ Self-check по кнопке: {e}")
+        await msg.edit_text(f"❌ Ошибка Self-Check: {e}")
+
 
 @router.callback_query(F.data == "diag_save_all")
 async def diag_save_all(callback: CallbackQuery):
@@ -695,7 +724,7 @@ async def process_stats_custom(message: Message, state: FSMContext):
         logger.error(f"Ошибка графика: {e}")
         await msg.edit_text(f"❌ Ошибка при построении графика: {e}")
 
-@router.message(Command('check_chats'))
+@router.message(Command('check_chats'), Command('проверка_чатов'))
 async def cmd_check_chats(message: Message):
     user_id = message.from_user.id
     if not is_owner(user_id):

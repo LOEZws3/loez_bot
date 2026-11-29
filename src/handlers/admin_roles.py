@@ -14,7 +14,7 @@ router = Router()
 
 # ======================== /findrole ========================
 
-@router.message(Command('findrole'))
+@router.message(Command('findrole'), Command('найти_роль'))
 async def cmd_findrole(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -259,7 +259,7 @@ async def findrole_back(callback: CallbackQuery):
 # ⚠️ НОВОЕ: /giverest (Отправить в рест за юзера)
 # ============================================================
 
-@router.message(Command('giverest'))
+@router.message(Command('giverest'), Command('выдать_рест'))
 async def cmd_giverest(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
