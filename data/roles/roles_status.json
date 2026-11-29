@@ -296,9 +296,9 @@
     "id": 37
   },
   "Сан-Фран (Голос времени)": {
-    "status": "свободна",
-    "owner_id": null,
-    "username": null,
+    "status": "занята",
+    "owner_id": 7503783332,
+    "username": "sweilss",
     "season": "Голос времени",
     "extra": "",
     "id": 38
@@ -488,9 +488,9 @@
     "id": 61
   },
   "Эбардо (Голос времени)": {
-    "status": "свободна",
-    "owner_id": null,
-    "username": null,
+    "status": "занята",
+    "owner_id": 8239839676,
+    "username": "MeO3_x33",
     "season": "Голос времени",
     "extra": "",
     "id": 62
@@ -656,9 +656,9 @@
     "id": 82
   },
   "Джейс Ави (Игра бога)": {
-    "status": "занята",
-    "owner_id": 5279300963,
-    "username": "Kleh_228",
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
     "season": "Игра бога",
     "extra": "",
     "id": 83
@@ -1024,9 +1024,9 @@
     "id": 128
   },
   "Кавински (Идеальный мир)": {
-    "status": "свободна",
-    "owner_id": null,
-    "username": null,
+    "status": "занята",
+    "owner_id": 6913785851,
+    "username": "TeshaDOtesik",
     "season": "Идеальный мир",
     "extra": "",
     "id": 129
@@ -1216,9 +1216,9 @@
     "id": 152
   },
   "Мистер Помидорка (Идеальный мир)": {
-    "status": "занята",
-    "owner_id": 6784861722,
-    "username": "POMNDOPKO",
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
     "season": "Идеальный мир",
     "extra": "",
     "id": 153
@@ -1336,9 +1336,9 @@
     "id": 167
   },
   "Амарин (Мастерская 47)": {
-    "status": "занята",
-    "owner_id": 6829951282,
-    "username": "Akmal20026",
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
     "season": "Мастерская 47",
     "extra": "",
     "id": 168
@@ -1752,57 +1752,57 @@
     "id": 219
   },
   "Лололошка (Межсезонные персонажи)": {
-    "status": "свободна",
-    "owner_id": null,
-    "username": null,
+    "status": "занята",
+    "owner_id": 5870072460,
+    "username": "Jekis0",
     "season": "Межсезонные персонажи",
     "extra": "",
     "id": 220
   },
   "JDH (Межсезонные персонажи)": {
     "status": "занята",
-    "owner_id": 8343857957,
-    "username": "qwellous",
+    "owner_id": 6923559282,
+    "username": "Vexxxo0",
     "season": "Межсезонные персонажи",
     "extra": "",
     "id": 221
   },
   "Окетра (Межсезонные персонажи)": {
-    "status": "рест",
-    "owner_id": 8580809989,
-    "username": "monmii0",
+    "status": "занята",
+    "owner_id": 5981945530,
+    "username": "Jervamme24",
     "season": "Межсезонные персонажи",
-    "extra": "2026-11-26",
+    "extra": "",
     "id": 222
   },
   "Джодах Ави (Межсезонные персонажи)": {
-    "status": "занята",
-    "owner_id": 7355654086,
-    "username": "Yavash_lord",
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
     "season": "Межсезонные персонажи",
     "extra": "",
     "id": 223
   },
   "Райа Прайм (Межсезонные персонажи)": {
     "status": "занята",
-    "owner_id": 6036991812,
-    "username": "Li_l_y_0",
+    "owner_id": 1121028483,
+    "username": "ckymbruya",
     "season": "Межсезонные персонажи",
     "extra": "",
     "id": 224
   },
   "Междумирец (Межсезонные персонажи)": {
     "status": "занята",
-    "owner_id": 2030814494,
-    "username": "Rainee_993Lo_De_a_er",
+    "owner_id": 9073931358,
+    "username": "m3rz0st15",
     "season": "Межсезонные персонажи",
     "extra": "",
     "id": 225
   },
   "Смотрящий (Межсезонные персонажи)": {
     "status": "занята",
-    "owner_id": 7119474535,
-    "username": "ChildhoodShards",
+    "owner_id": 1470018760,
+    "username": "Povareshka993",
     "season": "Межсезонные персонажи",
     "extra": "",
     "id": 226
@@ -1824,9 +1824,9 @@
     "id": 228
   },
   "Джонолошка (Межсезонные персонажи)": {
-    "status": "занята",
-    "owner_id": 5415736349,
-    "username": "poz1tka",
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
     "season": "Межсезонные персонажи",
     "extra": "",
     "id": 229
@@ -1888,9 +1888,9 @@
     "id": 236
   },
   "Гуах'ткш'кхтар (Межсезонные персонажи)": {
-    "status": "занята",
-    "owner_id": 7676125334,
-    "username": "FistingLover228",
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
     "season": "Межсезонные персонажи",
     "extra": "",
     "id": 237
@@ -1928,9 +1928,9 @@
     "id": 241
   },
   "Горбатик (Новое поколение)": {
-    "status": "свободна",
-    "owner_id": null,
-    "username": null,
+    "status": "занята",
+    "owner_id": 5375823412,
+    "username": "HoshiForYou",
     "season": "Новое поколение",
     "extra": "",
     "id": 242
@@ -2176,9 +2176,9 @@
     "id": 272
   },
   "Глен (Последняя реальность)": {
-    "status": "свободна",
-    "owner_id": null,
-    "username": null,
+    "status": "занята",
+    "owner_id": 5901656438,
+    "username": "sanya_B_nysane",
     "season": "Последняя реальность",
     "extra": "",
     "id": 273
@@ -2208,11 +2208,11 @@
     "id": 276
   },
   "Дилан (Последняя реальность)": {
-    "status": "рест",
-    "owner_id": 8593585036,
-    "username": "Snaipaturn_XD",
+    "status": "занята",
+    "owner_id": 5927737530,
+    "username": "Metomarxyi",
     "season": "Последняя реальность",
-    "extra": "2026-12-07",
+    "extra": "",
     "id": 277
   },
   "Евсей (Последняя реальность)": {
@@ -2225,8 +2225,8 @@
   },
   "Клео (Последняя реальность)": {
     "status": "занята",
-    "owner_id": 6199883963,
-    "username": "Iriska_frog",
+    "owner_id": 7742695608,
+    "username": "Livi_993",
     "season": "Последняя реальность",
     "extra": "",
     "id": 279
@@ -2249,8 +2249,8 @@
   },
   "Ричард (Последняя реальность)": {
     "status": "занята",
-    "owner_id": 6009359887,
-    "username": "oopppssiee",
+    "owner_id": 8427823818,
+    "username": "Justhereforthevibe",
     "season": "Последняя реальность",
     "extra": "",
     "id": 282
@@ -3512,9 +3512,9 @@
     "id": 439
   },
   "Абди (Тринадцать огней)": {
-    "status": "свободна",
-    "owner_id": null,
-    "username": null,
+    "status": "занята",
+    "owner_id": 8916783660,
+    "username": "kamerkes",
     "season": "Тринадцать огней",
     "extra": "",
     "id": 440
@@ -3528,9 +3528,9 @@
     "id": 441
   },
   "Дана (Тринадцать огней)": {
-    "status": "занята",
-    "owner_id": 5779530670,
-    "username": "Kiryau_love",
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
     "season": "Тринадцать огней",
     "extra": "",
     "id": 442
@@ -3568,9 +3568,9 @@
     "id": 446
   },
   "Синдбад (Тринадцать огней)": {
-    "status": "занята",
-    "owner_id": 7541065884,
-    "username": "cherryi_99",
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
     "season": "Тринадцать огней",
     "extra": "",
     "id": 447
@@ -3816,9 +3816,9 @@
     "id": 477
   },
   "Кнефмтити (Тринадцать огней)": {
-    "status": "занята",
-    "owner_id": 5172880884,
-    "username": "zipkases",
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
     "season": "Тринадцать огней",
     "extra": "",
     "id": 478
@@ -3920,35 +3920,531 @@
     "id": 490
   },
   "Груша (Последняя реальность)": {
-    "id": 491,
     "status": "свободна",
     "owner_id": null,
     "username": null,
     "season": "Последняя реальность",
-    "extra": ""
+    "extra": "",
+    "id": 491
   },
   "Офицер (Последняя реальность)": {
-    "id": 492,
-    "status": "занята",
-    "owner_id": 8754163555,
-    "username": "miRAge_us",
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
     "season": "Последняя реальность",
-    "extra": ""
+    "extra": "",
+    "id": 492
   },
   "Приветменядержатвзаложникахпомоги (Последняя реальность)": {
-    "id": 493,
-    "status": "занята",
-    "owner_id": 5365691888,
-    "username": "ZKEng3",
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
     "season": "Последняя реальность",
-    "extra": ""
+    "extra": "",
+    "id": 493
   },
   "ВЛАСТЬ ГРУШАМ! (Последняя реальность)": {
-    "id": 494,
-    "status": "занята",
-    "owner_id": 5365691888,
-    "username": "ZKEng3",
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
     "season": "Последняя реальность",
+    "extra": "",
+    "id": 494
+  },
+  "Фем.Ло (Альт. фем версии)": {
+    "id": 495,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Альт. фем версии",
+    "extra": ""
+  },
+  "Утка Ошибка (Утки)": {
+    "id": 496,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Иванчела (СТ)": {
+    "id": 497,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "СТ",
+    "extra": ""
+  },
+  "Сломанная Утка (Утки)": {
+    "id": 498,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Нононожик (Версии ло)": {
+    "id": 499,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Версии ло",
+    "extra": ""
+  },
+  "Утка Дракон (Утки)": {
+    "id": 500,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Утка Фараон (Утки)": {
+    "id": 501,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Камыш (СТ)": {
+    "id": 502,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "СТ",
+    "extra": ""
+  },
+  "Скоскосковородка (Версии ло)": {
+    "id": 503,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Версии ло",
+    "extra": ""
+  },
+  "Ворон (Утки)": {
+    "id": 504,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Утка (Утки)": {
+    "id": 505,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Глиняная Утка (Утки)": {
+    "id": 506,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Валентина (СТ)": {
+    "id": 507,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "СТ",
+    "extra": ""
+  },
+  "Сасасалфетка (Версии ло)": {
+    "id": 508,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Версии ло",
+    "extra": ""
+  },
+  "Дак Фем JDH (Утки)": {
+    "id": 509,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Евуш (СТ)": {
+    "id": 510,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "СТ",
+    "extra": ""
+  },
+  "Альт.Рай (Альт. фем версии)": {
+    "id": 511,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Альт. фем версии",
+    "extra": ""
+  },
+  "Утка Панк (Утки)": {
+    "id": 512,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Утка в Скафандре (Утки)": {
+    "id": 513,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Нио (СТ)": {
+    "id": 514,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "СТ",
+    "extra": ""
+  },
+  "Утка зомби (Утки)": {
+    "id": 515,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Утка Кегля (Утки)": {
+    "id": 516,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Утка Эльф (Утки)": {
+    "id": 517,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Вививилка (Версии ло)": {
+    "id": 518,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Версии ло",
+    "extra": ""
+  },
+  "Утка Луиза (Утки)": {
+    "id": 519,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Альт.Абди (Альт. фем версии)": {
+    "id": 520,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Альт. фем версии",
+    "extra": ""
+  },
+  "Боксёрская утка (Утки)": {
+    "id": 521,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Альт.Люциус (Альт. фем версии)": {
+    "id": 522,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Альт. фем версии",
+    "extra": ""
+  },
+  "Мертвая Утка (Утки)": {
+    "id": 523,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Утка Снайпер (Утки)": {
+    "id": 524,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Строитель (СТ)": {
+    "id": 525,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "СТ",
+    "extra": ""
+  },
+  "Зараженная Утка (Утки)": {
+    "id": 527,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Утка Печенька (Утки)": {
+    "id": 528,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Валерий (СТ)": {
+    "id": 529,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "СТ",
+    "extra": ""
+  },
+  "Утка Песочные часы (Утки)": {
+    "id": 530,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Утка-бог (Утки)": {
+    "id": 531,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "СлаймоЛошка (Версии ло)": {
+    "id": 532,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Версии ло",
+    "extra": ""
+  },
+  "Глеб (СТ)": {
+    "id": 533,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "СТ",
+    "extra": ""
+  },
+  "Кибер Утка (Утки)": {
+    "id": 534,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Тататарелка (Версии ло)": {
+    "id": 535,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Версии ло",
+    "extra": ""
+  },
+  "Утка-торт (Утки)": {
+    "id": 536,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Альт.Бастиан (Альт. фем версии)": {
+    "id": 537,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Альт. фем версии",
+    "extra": ""
+  },
+  "Утка Фея (Утки)": {
+    "id": 538,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Архимаг (СТ)": {
+    "id": 539,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "СТ",
+    "extra": ""
+  },
+  "Фем.Смотрящая (Альт. фем версии)": {
+    "id": 540,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Альт. фем версии",
+    "extra": ""
+  },
+  "Утка Блок Травы (Утки)": {
+    "id": 541,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Какакастрюля (Версии ло)": {
+    "id": 542,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Версии ло",
+    "extra": ""
+  },
+  "Утка Палач (Утки)": {
+    "id": 543,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Джонолошка (Версии ло)": {
+    "id": 544,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Версии ло",
+    "extra": ""
+  },
+  "Зараженный Ло (Версии ло)": {
+    "id": 545,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Версии ло",
+    "extra": ""
+  },
+  "Фем.Джодах (Альт. фем версии)": {
+    "id": 546,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Альт. фем версии",
+    "extra": ""
+  },
+  "Илья (СТ)": {
+    "id": 547,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "СТ",
+    "extra": ""
+  },
+  "Дододоска (Версии ло)": {
+    "id": 548,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Версии ло",
+    "extra": ""
+  },
+  "Утка Джентльмен (Утки)": {
+    "id": 549,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Космо-утка (Утки)": {
+    "id": 550,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Супер Утка (Утки)": {
+    "id": 551,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Ван (СТ)": {
+    "id": 552,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "СТ",
+    "extra": ""
+  },
+  "Попоповарешка (Версии ло)": {
+    "id": 553,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Версии ло",
+    "extra": ""
+  },
+  "Утка Камера (Утки)": {
+    "id": 554,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Вевевенчик (Версии ло)": {
+    "id": 555,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Версии ло",
+    "extra": ""
+  },
+  "нерд утка (Утки)": {
+    "id": 556,
+    "status": "свободна",
+    "owner_id": null,
+    "username": null,
+    "season": "Утки",
+    "extra": ""
+  },
+  "Фем.Джон (Альт. фем версии)": {
+    "id": 557,
+    "status": "занята",
+    "owner_id": 1405469005,
+    "username": "MMORF1ESSS",
+    "season": "Альт. фем версии",
     "extra": ""
   }
 }

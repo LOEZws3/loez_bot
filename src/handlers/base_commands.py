@@ -688,16 +688,16 @@ async def cmd_about(message: Message):
 
     users_count = count_taken_roles()
     pending_count = get_pending_count()
-    flood_creation = datetime.date(2026, 5, 12)
+    flood_creation = datetime.date(2026, 4, 12)
     days = (datetime.date.today() - flood_creation).days
 
     text = (
         f"💬 <b>Информация о флуде (чате)</b>\n\n"
         f"👥 Участников: {users_count}\n"
-        f"📅 Чату: {days} дн. (создан 12 мая 2026 года)\n"
+        f"📅 Чату: {days} дн. ({flood_creation})\n"
         f"📝 Заявок в ожидании: {pending_count}\n\n"
         f"🔗 <b>Ссылка для просмотра инфо:</b>\n"
-        f"👉 <a href='https://t.me/+p7g_-IQv-v5kYjgy'>Нажмите для просмотра</a>\n\n"
+        f"👉 <a href='https://t.me/Gos_iinfo'>Нажмите для просмотра</a>\n\n"
         f"📝 <b>Хотите вступить?</b>\n"
         f"Подайте заявку через /apply в личных сообщениях с ботом."
     )

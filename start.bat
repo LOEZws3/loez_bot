@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title REG Bot
+title SEC REG Bot
 color 0A
 
 echo.
