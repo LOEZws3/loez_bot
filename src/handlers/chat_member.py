@@ -5,6 +5,7 @@ import logging
 import datetime
 import html
 from aiogram import Router, types
+from aiogram.dispatcher.event.bases import SkipHandler
 from aiogram.filters import Command
 from aiogram.types import ChatMemberUpdated
 
@@ -317,7 +318,9 @@ async def handle_message(message: types.Message):
         return
 
     if message.text and message.text.startswith('/'):
-        return
+        # ⚠️ НЕ `return`: это остановит propagation, и роутеры ПОСЛЕ chat_member
+        # (петиции и любые будущие) не увидят команду. SkipHandler передаёт дальше.
+        raise SkipHandler()
 
     if message.chat.type in ['group', 'supergroup']:
         if message.chat.id != GENERAL_CHAT_ID:
