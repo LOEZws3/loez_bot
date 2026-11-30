@@ -8,13 +8,14 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from utils.admin_utils import is_admin
 from utils.user_utils import remove_user, reset_changes_count
 from utils.role_utils import get_role_by_id, find_roles, load_roles_status, save_roles_status
+from utils.text_utils import esc
 
 logger = logging.getLogger(__name__)
 router = Router()
 
 # ======================== /findrole ========================
 
-@router.message(Command('findrole'), Command('найти_роль'))
+@router.message(Command('findrole', 'найти_роль'))
 async def cmd_findrole(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -37,7 +38,7 @@ async def cmd_findrole(message: Message):
     results = find_roles(query)
 
     if not results:
-        await message.answer(f"❌ По запросу <b>{html.escape(query)}</b> ничего не найдено.", parse_mode="HTML")
+        await message.answer(f"❌ По запросу <b>{esc(query)}</b> ничего не найдено.", parse_mode="HTML")
         return
 
     if len(results) > 10:
@@ -99,14 +100,14 @@ async def findrole_view(callback: CallbackQuery):
     status_emoji = "🟢" if status == 'свободна' else "🔴" if status == 'занята' else "⏳"
 
     text = (
-        f"🎭 <b>Роль: {html.escape(role_name)}</b>\n\n"
-        f"📁 Сезон: {html.escape(season)}\n"
+        f"🎭 <b>Роль: {esc(role_name)}</b>\n\n"
+        f"📁 Сезон: {esc(season)}\n"
         f"{status_emoji} Статус: {status}\n"
     )
 
     if owner_id:
         text += f"\n👤 <b>Владелец:</b>\n"
-        text += f"• Имя: {html.escape(full_name)}\n"
+        text += f"• Имя: {esc(full_name)}\n"
         text += f"• Юзернейм: @{username if username else 'нет'}\n"
         text += f"• ID: <code>{owner_id}</code>\n"
     else:
@@ -176,7 +177,7 @@ async def findrole_delete_do(callback: CallbackQuery):
 
     logger.info(f"ℹ️ Тег у {owner_id} не удалён: Telegram Bot API не поддерживает set_chat_member_tag")
 
-    response = f"✅ <b>Роль «{html.escape(role_name)}» удалена:</b>\n"
+    response = f"✅ <b>Роль «{esc(role_name)}» удалена:</b>\n"
     response += f"• 📌 Роль освобождена\n"
     if removed:
         response += f"• 👤 Юзер <code>{owner_id}</code> удалён из users.json\n"
@@ -223,7 +224,7 @@ async def findrole_delete_confirm(callback: CallbackQuery):
     try:
         await callback.message.edit_text(
             f"⚠️ <b>Вы уверены?</b>\n\n"
-            f"Роль: <b>{html.escape(role_name)}</b>\n"
+            f"Роль: <b>{esc(role_name)}</b>\n"
             f"Владелец ID: <code>{owner_id}</code>\n\n"
             f"Будет удалено:\n"
             f"• Роль → статус «свободна»\n"
@@ -259,7 +260,7 @@ async def findrole_back(callback: CallbackQuery):
 # ⚠️ НОВОЕ: /giverest (Отправить в рест за юзера)
 # ============================================================
 
-@router.message(Command('giverest'), Command('выдать_рест'))
+@router.message(Command('giverest', 'выдать_рест'))
 async def cmd_giverest(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -307,7 +308,7 @@ async def cmd_giverest(message: Message):
     await message.answer(
         f"✅ <b>Пользователь отправлен в рест!</b>\n\n"
         f"👤 Юзер: <code>{target_id}</code>\n"
-        f"🎭 Роль: {html.escape(found_role_key)}\n"
+        f"🎭 Роль: {esc(found_role_key)}\n"
         f"📅 До: {end_date} ({days} дн.)",
         parse_mode="HTML"
     )
@@ -317,7 +318,7 @@ async def cmd_giverest(message: Message):
         await message.bot.send_message(
             target_id,
             f"⏳ <b>Администратор отправил вас в рест.</b>\n\n"
-            f"🎭 Роль: <b>{html.escape(found_role_key)}</b>\n"
+            f"🎭 Роль: <b>{esc(found_role_key)}</b>\n"
             f"📅 Вернуться: <b>{end_date}</b> ({days} дн.)",
             parse_mode="HTML"
         )

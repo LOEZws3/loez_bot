@@ -18,7 +18,7 @@ callfal_cooldowns = {}
 callstaff_cooldowns = {}
 
 
-@router.message(Command('call'), Command('кал'), Command('созыв'))
+@router.message(Command('call', 'кал', 'созыв'))
 async def cmd_call(message: Message):
     user_id = message.from_user.id
     chat_id = message.chat.id
@@ -100,7 +100,7 @@ async def cmd_call(message: Message):
     await message.answer(result_text)
 
 
-@router.message(Command('callfal'), Command('кал_фал'), Command('созыв_фал'))
+@router.message(Command('callfal', 'кал_фал', 'созыв_фал'))
 async def cmd_callfal(message: Message):
     user_id = message.from_user.id
     chat_id = message.chat.id
@@ -175,7 +175,7 @@ async def cmd_callfal(message: Message):
     await message.answer(result_text)
 
 
-@router.message(Command('callstaff'), Command('кал_стафф'), Command('созыв_стафф'))
+@router.message(Command('callstaff', 'кал_стафф', 'созыв_стафф'))
 async def cmd_callstaff(message: Message):
     """Кал только для администрации (rank 1, 2, 3). Отписаться нельзя."""
     user_id = message.from_user.id
@@ -252,7 +252,7 @@ async def cmd_callstaff(message: Message):
     await message.answer(result_text)
 
 
-@router.message(Command('regc'), Command('подписка_кал'))
+@router.message(Command('regc', 'подписка_кал'))
 async def cmd_regc(message: Message):
     """Подписаться на калы"""
     user_id = message.from_user.id
@@ -263,7 +263,7 @@ async def cmd_regc(message: Message):
         await message.answer("ℹ️ Вы уже подписаны на калы.")
 
 
-@router.message(Command('unregc'), Command('отписка_кал'))
+@router.message(Command('unregc', 'отписка_кал'))
 async def cmd_unregc(message: Message):
     """Отписаться от калов"""
     user_id = message.from_user.id

@@ -28,6 +28,7 @@ from utils.admin_utils import is_owner
 from utils import status as bot_status
 from utils import stats_tracker
 from utils.backup_utils import create_backup
+from utils.text_utils import esc
 
 logger = logging.getLogger(__name__)
 router = Router()
@@ -313,7 +314,7 @@ def _build_diag_report(user_id: int) -> tuple[str, InlineKeyboardMarkup]:
     ])
     return report, keyboard
 
-@router.message(Command('diag'), Command('диагностика'), Command('диаг'))
+@router.message(Command('diag', 'диагностика', 'диаг'))
 async def cmd_diag(message: Message):
     if not is_owner(message.from_user.id):
         await message.answer("⛔ Доступ запрещён. Только для владельца.")
@@ -365,7 +366,7 @@ async def cmd_test_tts(message: Message):
         logger.error(f"❌ Ошибка TTS: {e}")
         await msg.edit_text(f"❌ Ошибка генерации голоса: {e}\n\nПроверь:\n1. Правильно ли указан ELEVENLABS_API_KEY\n2. Работает ли прокси")
 
-@router.message(Command('ping'), Command('пинг'))
+@router.message(Command('ping', 'пинг'))
 async def cmd_ping(message: Message):
     if not is_owner(message.from_user.id):
         return
@@ -375,7 +376,7 @@ async def cmd_ping(message: Message):
     latency = int((end - start) * 1000)
     await msg.edit_text(f"🏓 <b>Pong!</b>\nЗадержка API: <b>{latency} мс</b>", parse_mode="HTML")
 
-@router.message(Command('logs'), Command('логи'))
+@router.message(Command('logs', 'логи'))
 async def cmd_logs(message: Message):
     if not is_owner(message.from_user.id):
         return
@@ -391,7 +392,7 @@ async def cmd_logs(message: Message):
             await message.answer("📭 Ошибок нет.")
             return
             
-        escaped_text = html.escape("".join(last_lines))
+        escaped_text = esc("".join(last_lines))
         
         text = "🔥 <b>Последние 50 строк ошибок:</b>\n\n<pre>"
         text += escaped_text
@@ -405,7 +406,7 @@ async def cmd_logs(message: Message):
     except Exception as e:
         await message.answer(f"❌ Ошибка чтения логов: {e}")
 
-@router.message(Command('warns'), Command('варны'))
+@router.message(Command('warns', 'варны'))
 async def cmd_warns(message: Message):
     if not is_owner(message.from_user.id):
         return
@@ -430,7 +431,7 @@ async def cmd_warns(message: Message):
     text = f"⚠️ <b>Варны юзера <code>{target_id}</code>:</b>\n\n"
     for w in user_warns:
         text += f"• ID: {w.get('id')} | До: {w.get('expire_at')[:16]}\n"
-        text += f"  Выдал: {w.get('issued_by')} | Причина: {html.escape(w.get('reason', 'Не указана'))}\n\n"
+        text += f"  Выдал: {w.get('issued_by')} | Причина: {esc(w.get('reason', 'Не указана'))}\n\n"
         
     await message.answer(text, parse_mode="HTML")
 
@@ -724,7 +725,7 @@ async def process_stats_custom(message: Message, state: FSMContext):
         logger.error(f"Ошибка графика: {e}")
         await msg.edit_text(f"❌ Ошибка при построении графика: {e}")
 
-@router.message(Command('check_chats'), Command('проверка_чатов'))
+@router.message(Command('check_chats', 'проверка_чатов'))
 async def cmd_check_chats(message: Message):
     user_id = message.from_user.id
     if not is_owner(user_id):

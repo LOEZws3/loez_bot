@@ -20,6 +20,7 @@ from utils.norm_utils import get_user_category, get_emoji, get_category_label
 from utils.requests_utils import get_request_by_user_id
 from .keyboards import get_main_keyboard
 import logging
+from utils.text_utils import esc
 
 logger = logging.getLogger(__name__)
 router = Router()
@@ -42,7 +43,7 @@ USERS_PER_PAGE = 30
 class UserStatsStates(StatesGroup):
     waiting_for_user_id = State()
 
-@router.message(Command('userstats'), Command('стата_юзера'))
+@router.message(Command('userstats', 'стата_юзера'))
 async def cmd_userstats(message: Message, state: FSMContext):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -78,14 +79,14 @@ async def _show_user_stats(message: Message, target_id: int, caller_id: int = No
     text += f"🔗 <a href='tg://user?id={target_id}'>Открыть профиль</a>\n"
 
     if user_data:
-        safe_name = html.escape(user_data.get('full_name', '?'))
+        safe_name = esc(user_data.get('full_name', '?'))
         text += f"👤 Имя: {safe_name}\n"
         username = user_data.get('username')
         text += f"🔖 Юзернейм: @{username if username else 'не указан'}\n"
     else:
         text += f"👤 Не найден в users.json\n"
 
-    text += f"🎭 Роль: {html.escape(role) if role else 'нет'}\n"
+    text += f"🎭 Роль: {esc(role) if role else 'нет'}\n"
     text += f"🔄 Смен роли: <b>{changes} / {max_changes}</b>\n"
 
     try:
@@ -202,7 +203,7 @@ async def do_reset_callback(callback: CallbackQuery):
 
     response = "✅ <b>Пользователь сброшен:</b>\n"
     if freed_role:
-        response += f"📌 Освобождена роль: {html.escape(old_role)}\n"
+        response += f"📌 Освобождена роль: {esc(old_role)}\n"
     if removed:
         response += f"👤 Удалён из users.json.\n"
     if not freed_role and not removed:
@@ -233,7 +234,7 @@ async def cancel_reset_callback(callback: CallbackQuery):
 # 📝 РЕГИСТРАЦИЯ И РОЛИ
 # ============================================================
 
-@router.message(Command('admins'), Command('админы'), Command('администрация'))
+@router.message(Command('admins', 'админы', 'администрация'))
 async def cmd_admins(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -249,7 +250,7 @@ async def cmd_admins(message: Message):
     for a in admins:
         rank_name = {1: "👑 Владелец", 2: "🔐 Админ", 3: "🛡️ Модератор"}.get(a['rank'], "Неизвестно")
         username = f"@{a['username']}" if a['username'] else "без юзернейма"
-        text += f"• {html.escape(a['full_name'])} ({username}) – {rank_name} (ID: <code>{a['id']}</code>)\n"
+        text += f"• {esc(a['full_name'])} ({username}) – {rank_name} (ID: <code>{a['id']}</code>)\n"
 
     if message.chat.id == GENERAL_CHAT_ID:
         await message.answer(text, parse_mode="HTML")
@@ -284,8 +285,8 @@ def _build_users_page(page: int) -> tuple[str, InlineKeyboardMarkup]:
         except Exception:
             emoji = ''
 
-        safe_name = html.escape(u.get('full_name', '?'))
-        text += f"{emoji} • {safe_name} ({username}) – {role_name} ({html.escape(character)}) (ID: <code>{u['id']}</code>)\n"
+        safe_name = esc(u.get('full_name', '?'))
+        text += f"{emoji} • {safe_name} ({username}) – {role_name} ({esc(character)}) (ID: <code>{u['id']}</code>)\n"
 
     buttons = []
     nav_row = []
@@ -301,7 +302,7 @@ def _build_users_page(page: int) -> tuple[str, InlineKeyboardMarkup]:
     keyboard = InlineKeyboardMarkup(inline_keyboard=buttons) if buttons else None
     return text, keyboard
 
-@router.message(Command('users'), Command('юзеры'), Command('пользователи'))
+@router.message(Command('users', 'юзеры', 'пользователи'))
 async def cmd_users(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -349,7 +350,7 @@ async def users_ignore_callback(callback: CallbackQuery):
 # 📝 ОСТАЛЬНЫЕ КОМАНДЫ
 # ============================================================
 
-@router.message(Command('adduser'), Command('добавить_юзера'))
+@router.message(Command('adduser', 'добавить_юзера'))
 async def cmd_adduser(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -383,7 +384,7 @@ async def cmd_adduser(message: Message):
     else:
         await message.answer("❌ Ошибка при добавлении.")
 
-@router.message(Command('removeuser'), Command('удалить_юзера'))
+@router.message(Command('removeuser', 'удалить_юзера'))
 async def cmd_removeuser(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -411,7 +412,7 @@ async def cmd_removeuser(message: Message):
     else:
         await message.answer(f"❌ Пользователь с ID {remove_user_id} не найден.")
 
-@router.message(Command('resetuser'), Command('сбросить_юзера'))
+@router.message(Command('resetuser', 'сбросить_юзера'))
 async def cmd_resetuser(message: Message):
     admin_id = message.from_user.id
     if not is_admin(admin_id):
@@ -440,7 +441,7 @@ async def cmd_resetuser(message: Message):
     if freed_role or removed:
         response = "✅ Пользователь сброшен:\n"
         if freed_role:
-            response += f"📌 Освобождена роль: {html.escape(old_role)}\n"
+            response += f"📌 Освобождена роль: {esc(old_role)}\n"
         if removed:
             response += f"👤 Удалён из списка участников.\n"
 
@@ -452,7 +453,7 @@ async def cmd_resetuser(message: Message):
     else:
         await message.answer(f"ℹ️ Пользователь {target_id} не найден.")
 
-@router.message(Command('refresh'), Command('обновить_список'))
+@router.message(Command('refresh', 'обновить_список'))
 async def cmd_refresh(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -467,7 +468,7 @@ async def cmd_refresh(message: Message):
     else:
         await message.answer(text, reply_markup=get_main_keyboard(user_id, message.chat.id))
 
-@router.message(Command('find'), Command('найти'))
+@router.message(Command('find', 'найти'))
 async def cmd_find(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -500,28 +501,28 @@ async def cmd_find(message: Message):
     text += f"🔗 <a href='tg://user?id={target_id}'>Открыть профиль</a>\n"
 
     if user_data:
-        safe_name = html.escape(user_data['full_name'])
+        safe_name = esc(user_data['full_name'])
         text += f"👤 Имя: {safe_name}\n"
         text += f"🔖 Юзернейм: @{user_data['username'] if user_data['username'] else 'не указан'}\n"
     else:
         text += f"👤 Пользователь не найден.\n"
 
     if role:
-        text += f"📌 Текущая роль: {html.escape(role)}\n"
+        text += f"📌 Текущая роль: {esc(role)}\n"
     else:
         text += f"📌 Роль: не занята\n"
 
     if request and request['status'] == 'pending':
         text += f"\n📝 <b>Есть активная заявка!</b>\n"
-        text += f"📌 Роль в заявке: {html.escape(request['role'])}\n"
-        text += f"🏷️ Должность: {html.escape(request['position'])}\n"
+        text += f"📌 Роль в заявке: {esc(request['role'])}\n"
+        text += f"🏷️ Должность: {esc(request['position'])}\n"
 
     if message.chat.id == GENERAL_CHAT_ID:
         await message.answer(text, parse_mode="HTML")
     else:
         await message.answer(text, parse_mode="HTML", reply_markup=get_main_keyboard(user_id, message.chat.id))
 
-@router.message(Command('finduser'), Command('найти_юзера'))
+@router.message(Command('finduser', 'найти_юзера'))
 async def cmd_finduser(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -538,20 +539,20 @@ async def cmd_finduser(message: Message):
     found = [u for u in users if (u.get('username') or '').lower() == query]
 
     if not found:
-        await message.answer(f"❌ Пользователь с юзернеймом @{html.escape(query)} не найден.")
+        await message.answer(f"❌ Пользователь с юзернеймом @{esc(query)} не найден.")
         return
 
     text = f"🔍 <b>Найдено: {len(found)}</b>\n\n"
     for u in found:
         role = get_user_role_from_roles(u['id']) or "нет"
-        text += f"• {html.escape(u['full_name'])} – {html.escape(role)} (ID: <code>{u['id']}</code>)\n"
+        text += f"• {esc(u['full_name'])} – {esc(role)} (ID: <code>{u['id']}</code>)\n"
 
     if message.chat.id == GENERAL_CHAT_ID:
         await message.answer(text, parse_mode="HTML")
     else:
         await message.answer(text, parse_mode="HTML", reply_markup=get_main_keyboard(user_id, message.chat.id))
 
-@router.message(Command('close'), Command('закрыть_набор'))
+@router.message(Command('close', 'закрыть_набор'))
 async def cmd_close(message: Message):
     user_id = message.from_user.id
     if not is_owner(user_id):
@@ -562,7 +563,7 @@ async def cmd_close(message: Message):
     set_closed_mode(True)
     await message.answer("🔒 Набор ролей закрыт.")
 
-@router.message(Command('open'), Command('открыть_набор'))
+@router.message(Command('open', 'открыть_набор'))
 async def cmd_open(message: Message):
     user_id = message.from_user.id
     if not is_owner(user_id):
@@ -580,7 +581,7 @@ async def cmd_open(message: Message):
 class MessageAllStates(StatesGroup):
     waiting_for_text = State()
 
-@router.message(Command('message_all'), Command('рассылка'))
+@router.message(Command('message_all', 'рассылка'))
 async def cmd_message_all(message: Message, state: FSMContext):
     user_id = message.from_user.id
     if not is_owner(user_id):
@@ -652,7 +653,7 @@ async def do_message_all(message: Message, state: FSMContext):
     )
     logger.info(f"Владелец {user_id} сделал рассылку: {sent} ок, {failed} ошибок")
 
-@router.message(Command('sync_norm'), Command('начислить_норму'))
+@router.message(Command('sync_norm', 'начислить_норму'))
 async def cmd_sync_norm(message: Message):
     """Ручное начисление нормы (только владелец)"""
     user_id = message.from_user.id

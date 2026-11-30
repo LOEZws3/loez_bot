@@ -20,6 +20,7 @@ from utils.petitions_utils import (
     create_petition, vote, cancel_petition, list_active, get_petition,
 )
 from utils.user_utils import get_user_by_id
+from utils.text_utils import esc
 
 logger = logging.getLogger(__name__)
 router = Router()
@@ -37,8 +38,8 @@ def _petition_card(petition: dict) -> str:
 
     return (
         f"{ptype} <b>#{petition.get('id')}</b>\n"
-        f"👤 Автор: {html.escape(str(petition.get('author_name') or '—'))}\n\n"
-        f"{html.escape(str(petition.get('text') or ''))}\n\n"
+        f"👤 Автор: {esc(str(petition.get('author_name') or '—'))}\n\n"
+        f"{esc(str(petition.get('text') or ''))}\n\n"
         f"🗳️ Голоса: <b>{progress}</b>\n"
         f"📌 Голосовать: <code>/petition_vote {petition.get('id')}</code>"
     )
@@ -54,7 +55,7 @@ async def _notify_admins(message: Message, text: str):
         logger.error(f"❌ Не удалось уведомить админов о петиции: {e}")
 
 
-@router.message(Command('petition_create'), Command('создать_петицию'))
+@router.message(Command('petition_create', 'создать_петицию'))
 async def cmd_petition_create(message: Message):
     user = message.from_user
     if not user:
@@ -125,13 +126,13 @@ async def cmd_petition_create(message: Message):
         await _notify_admins(
             message,
             "📝 <b>Новое предложение админам</b>\n\n"
-            f"👤 {html.escape(petition.get('author_name') or '')} (ID {petition['author_id']})\n\n"
-            f"{html.escape(petition['text'])}\n\n"
+            f"👤 {esc(petition.get('author_name') or '')} (ID {petition['author_id']})\n\n"
+            f"{esc(petition['text'])}\n\n"
             f"ID: <b>#{petition['id']}</b>"
         )
 
 
-@router.message(Command('petition_vote'), Command('голос'))
+@router.message(Command('petition_vote', 'голос'))
 async def cmd_petition_vote(message: Message):
     user = message.from_user
     if not user:
@@ -159,9 +160,9 @@ async def cmd_petition_vote(message: Message):
         await _notify_admins(
             message,
             f"🎯 <b>Петиция #{petition_id} выполнена!</b>\n\n"
-            f"👤 Автор: {html.escape(str(petition.get('author_name') or '—'))}\n"
+            f"👤 Автор: {esc(str(petition.get('author_name') or '—'))}\n"
             f"🗳️ Голосов: {petition.get('current_votes')}/{petition.get('target_votes')}\n\n"
-            f"Текст: {html.escape(str(petition.get('text') or ''))}"
+            f"Текст: {esc(str(petition.get('text') or ''))}"
         )
         return
 
@@ -170,7 +171,7 @@ async def cmd_petition_vote(message: Message):
     )
 
 
-@router.message(Command('petition_list'), Command('петиции'))
+@router.message(Command('petition_list', 'петиции'))
 async def cmd_petition_list(message: Message):
     petitions = list_active(message.chat.id)
     if not petitions:
@@ -182,11 +183,11 @@ async def cmd_petition_list(message: Message):
         ptype = "🎯" if p.get('type') == TYPE_GOAL else "📝"
         votes = f"{p.get('current_votes')}/{p.get('target_votes')}" \
             if p.get('type') == TYPE_GOAL else f"{p.get('current_votes')} гол."
-        preview = html.escape(str(p.get('text') or ''))
+        preview = esc(str(p.get('text') or ''))
         if len(preview) > 60:
             preview = preview[:57] + "..."
         text += f"{ptype} <b>#{p['id']}</b> [{votes}] — {preview}\n"
-        text += f"   👤 {html.escape(str(p.get('author_name') or '—'))}\n\n"
+        text += f"   👤 {esc(str(p.get('author_name') or '—'))}\n\n"
 
     if len(petitions) > 10:
         text += f"... и ещё {len(petitions) - 10}\n"
@@ -195,7 +196,7 @@ async def cmd_petition_list(message: Message):
     await message.answer(text, parse_mode="HTML")
 
 
-@router.message(Command('petition_cancel'), Command('отменить_петицию'))
+@router.message(Command('petition_cancel', 'отменить_петицию'))
 async def cmd_petition_cancel(message: Message):
     user = message.from_user
     if not user:

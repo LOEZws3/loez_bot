@@ -23,6 +23,7 @@ from utils.norm_utils import (
 )
 from utils.counters import get_message_count, is_new_user
 from utils.flood_resolver import is_known_flood
+from utils.text_utils import esc
 from utils.settings_utils import (
     get_messages_norm, get_messages_norm_low,
     get_warns_accumulate,
@@ -72,9 +73,9 @@ async def _safe_answer(callback: CallbackQuery, text: str = None, show_alert: bo
 
 
 def _get_mention(user_id: int, full_name: str, username: str = None) -> str:
-    safe_name = html.escape(full_name or f"ID {user_id}")
+    safe_name = esc(full_name or f"ID {user_id}")
     if username:
-        return f'<a href="tg://user?id={user_id}">{safe_name} (@{html.escape(username)})</a>'
+        return f'<a href="tg://user?id={user_id}">{safe_name} (@{esc(username)})</a>'
     return f'<a href="tg://user?id={user_id}">{safe_name}</a> (ID: <code>{user_id}</code>)'
 
 
@@ -245,7 +246,7 @@ def _build_summary(users_by_cat: dict, norm: int, norm_low: int) -> str:
     )
 
 
-@router.message(Command('checknorm'), Command('чекнорм'), Command('проверка_нормы'), Command('чистка'))
+@router.message(Command('checknorm', 'чекнорм', 'проверка_нормы', 'чистка'))
 async def cmd_checknorm(message: Message, state: FSMContext = None):
     user_id = message.from_user.id
 

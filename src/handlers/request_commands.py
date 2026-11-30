@@ -29,6 +29,7 @@ from utils.role_utils import (
 )
 from utils.requests_utils import load_requests, save_requests, get_pending_requests
 from utils.activity_logger import log_activity # 🆕 ЛОГГЕР
+from utils.text_utils import esc
 
 logger = logging.getLogger(__name__)
 router = Router()
@@ -93,7 +94,7 @@ async def _send_to_iris(bot, user_id: int, rank: int, position_name: str):
 
 # ======================== КОМАНДЫ ========================
 
-@router.message(Command('requests'), Command('заявки'))
+@router.message(Command('requests', 'заявки'))
 async def cmd_requests(message: Message):
     if not is_admin(message.from_user.id):
         await message.answer("⛔ Доступ запрещён.")
@@ -106,8 +107,8 @@ async def cmd_requests(message: Message):
 
     buttons = []
     for req_id, req in pending:
-        safe_name = html.escape(req.get('full_name', 'без имени'))
-        safe_role = html.escape(req.get('role', '?'))
+        safe_name = esc(req.get('full_name', 'без имени'))
+        safe_role = esc(req.get('role', '?'))
         buttons.append([InlineKeyboardButton(
             text=f"{safe_name} — {safe_role}",
             callback_data=f"view_req_{req_id}"
@@ -120,7 +121,7 @@ async def cmd_requests(message: Message):
         reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons)
     )
 
-@router.message(Command('approve'), Command('одобрить'))
+@router.message(Command('approve', 'одобрить'))
 async def cmd_approve(message: Message):
     if not is_admin(message.from_user.id):
         await message.answer("⛔ Доступ запрещён.")
@@ -145,7 +146,7 @@ async def cmd_approve(message: Message):
         f"ℹ️ Используйте /requests → выберите заявку → «Одобрить»."
     )
 
-@router.message(Command('reject'), Command('отклонить'))
+@router.message(Command('reject', 'отклонить'))
 async def cmd_reject(message: Message, state: FSMContext):
     if not is_admin(message.from_user.id):
         await message.answer("⛔ Доступ запрещён.")
@@ -198,7 +199,7 @@ async def reject_with_reason(message: Message, state: FSMContext):
                 await message.bot.send_message(
                     user_id,
                     f"❌ <b>Ваша заявка отклонена.</b>\n\n"
-                    f"📌 Причина: {html.escape(reason)}",
+                    f"📌 Причина: {esc(reason)}",
                     parse_mode="HTML"
                 )
             except Exception as e:
@@ -207,7 +208,7 @@ async def reject_with_reason(message: Message, state: FSMContext):
         # 🆕 ЛОГИРОВАНИЕ
         log_activity("apply_rejected", f"Отклонена заявка #{request_id} по причине '{reason}'")
 
-        await message.answer(f"✅ Заявка #{request_id} отклонена.\nПричина: {html.escape(reason)}")
+        await message.answer(f"✅ Заявка #{request_id} отклонена.\nПричина: {esc(reason)}")
     else:
         await message.answer(f"❌ Заявка #{request_id} уже обработана.")
 
@@ -229,8 +230,8 @@ async def refresh_requests(callback: CallbackQuery):
 
     buttons = []
     for req_id, req in pending:
-        safe_name = html.escape(req.get('full_name', 'без имени'))
-        safe_role = html.escape(req.get('role', '?'))
+        safe_name = esc(req.get('full_name', 'без имени'))
+        safe_role = esc(req.get('role', '?'))
         buttons.append([InlineKeyboardButton(
             text=f"{safe_name} — {safe_role}",
             callback_data=f"view_req_{req_id}"
@@ -266,9 +267,9 @@ async def view_request(callback: CallbackQuery):
         )
         return
 
-    safe_name = html.escape(request.get('full_name', '?'))
-    safe_role = html.escape(request.get('role', '?'))
-    safe_position = html.escape(request.get('position_name', request.get('position', '?')))
+    safe_name = esc(request.get('full_name', '?'))
+    safe_role = esc(request.get('role', '?'))
+    safe_position = esc(request.get('position_name', request.get('position', '?')))
 
     user_id = request.get('user_id')
     old_role = None
@@ -287,7 +288,7 @@ async def view_request(callback: CallbackQuery):
     )
 
     if old_role:
-        text += f"\n\n⚠️ У юзера уже есть роль: <b>{html.escape(old_role)}</b> (будет освобождена)"
+        text += f"\n\n⚠️ У юзера уже есть роль: <b>{esc(old_role)}</b> (будет освобождена)"
 
     try:
         changes = get_changes_count(user_id)
@@ -501,8 +502,8 @@ async def approve_request_callback(callback: CallbackQuery):
             await callback.bot.send_message(
                 user_id,
                 f"🎉 <b>Твоя заявка одобрена!</b>\n\n"
-                f"🎭 Роль: <b>{html.escape(role_name)}</b>\n"
-                f"🏷️ Должность: <b>{html.escape(position_name)}</b>\n\n"
+                f"🎭 Роль: <b>{esc(role_name)}</b>\n"
+                f"🏷️ Должность: <b>{esc(position_name)}</b>\n\n"
                 f"Для получения ссылки на чат, пожалуйста, заполни профиль (дату рождения). Это займет 10 секунд.",
                 parse_mode="HTML",
                 reply_markup=kb,
@@ -514,9 +515,9 @@ async def approve_request_callback(callback: CallbackQuery):
         try:
             await callback.message.edit_text(
                 f"✅ <b>Заявка #{request_id} одобрена!</b>\n\n"
-                f"👤 {html.escape(full_name)}\n"
-                f"📌 {html.escape(role_name)}\n"
-                f"🏷️ {html.escape(position_name)}"
+                f"👤 {esc(full_name)}\n"
+                f"📌 {esc(role_name)}\n"
+                f"🏷️ {esc(position_name)}"
                 + (f"\n⭐ Ранг: {rank}" if rank else ""),
                 parse_mode="HTML"
             )
@@ -566,7 +567,7 @@ async def reject_request_callback(callback: CallbackQuery):
             try:
                 await callback.bot.send_message(
                     user_id,
-                    f"❌ <b>Ваша заявка на роль '{html.escape(role_name)}' отклонена.</b>",
+                    f"❌ <b>Ваша заявка на роль '{esc(role_name)}' отклонена.</b>",
                     parse_mode="HTML"
                 )
             except Exception as e:
@@ -602,8 +603,8 @@ async def back_to_requests(callback: CallbackQuery):
 
     buttons = []
     for req_id, req in pending:
-        safe_name = html.escape(req.get('full_name', 'без имени'))
-        safe_role = html.escape(req.get('role', '?'))
+        safe_name = esc(req.get('full_name', 'без имени'))
+        safe_role = esc(req.get('role', '?'))
         buttons.append([InlineKeyboardButton(
             text=f"{safe_name} — {safe_role}",
             callback_data=f"view_req_{req_id}"

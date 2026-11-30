@@ -25,6 +25,7 @@ from .utils import (
     update_rest_request, get_pending_rests,
 )
 import logging
+from utils.text_utils import esc
 
 logger = logging.getLogger(__name__)
 router = Router()
@@ -44,7 +45,7 @@ class SetRestStates(StatesGroup):
 
 # ======================== ПОДАЧА ЗАЯВКИ ========================
 
-@router.message(Command('rest'), Command('рест'), Command('отдых'))
+@router.message(Command('rest', 'рест', 'отдых'))
 async def cmd_rest(message: Message, state: FSMContext):
     user_id = message.from_user.id
 
@@ -67,7 +68,7 @@ async def cmd_rest(message: Message, state: FSMContext):
 
     role_data = get_role_by_name(user_role)
     if not role_data or role_data.get('status') != 'занята':
-        await message.answer(f"❌ Ваша роль «{html.escape(user_role)}» неактивна или уже в ресте.")
+        await message.answer(f"❌ Ваша роль «{esc(user_role)}» неактивна или уже в ресте.")
         return
 
     existing = get_rest_request(user_id)
@@ -83,7 +84,7 @@ async def cmd_rest(message: Message, state: FSMContext):
 
     await message.answer(
         f"📅 <b>Выберите дату окончания реста</b>\n\n"
-        f"🎭 Роль: <b>{html.escape(user_role)}</b>\n"
+        f"🎭 Роль: <b>{esc(user_role)}</b>\n"
         f"📌 Рест начинается сегодня.\n\n"
         f"Выберите дату, когда вы сможете вернуться:",
         parse_mode="HTML",
@@ -172,7 +173,7 @@ async def rest_calendar_handler(callback: CallbackQuery, state: FSMContext):
             await callback.answer()
             await callback.message.edit_text(
                 f"📝 <b>Причина реста</b>\n\n"
-                f"🎭 Роль: <b>{html.escape(role_name)}</b>\n"
+                f"🎭 Роль: <b>{esc(role_name)}</b>\n"
                 f"📅 До: <b>{selected_date.strftime('%d.%m.%Y')}</b>\n"
                 f"📊 Дней: <b>{days}</b>\n\n"
                 f"Напишите причину реста одним сообщением:",
@@ -219,23 +220,23 @@ async def rest_reason_handler(message: Message, state: FSMContext):
 
     await message.answer(
         f"✅ <b>Заявка на рест отправлена!</b>\n\n"
-        f"🎭 Роль: <b>{html.escape(role_name)}</b>\n"
+        f"🎭 Роль: <b>{esc(role_name)}</b>\n"
         f"📅 До: <b>{datetime.date.fromisoformat(rest_until).strftime('%d.%m.%Y')}</b>\n"
         f"📊 Дней: <b>{days}</b>\n"
-        f"📝 Причина: {html.escape(reason)}\n\n"
+        f"📝 Причина: {esc(reason)}\n\n"
         f"⏳ Ожидайте одобрения администратора.",
         parse_mode="HTML"
     )
 
     text = (
         f"🆕 <b>Новая заявка на рест!</b>\n\n"
-        f"👤 {html.escape(message.from_user.full_name)}\n"
+        f"👤 {esc(message.from_user.full_name)}\n"
         f"🔖 @{message.from_user.username or 'без юзернейма'}\n"
         f"🆔 <code>{user_id}</code>\n"
-        f"🎭 Роль: <b>{html.escape(role_name)}</b>\n"
+        f"🎭 Роль: <b>{esc(role_name)}</b>\n"
         f"📅 До: <b>{datetime.date.fromisoformat(rest_until).strftime('%d.%m.%Y')}</b>\n"
         f"📊 Дней: <b>{days}</b>\n"
-        f"📝 Причина: {html.escape(reason)}"
+        f"📝 Причина: {esc(reason)}"
     )
 
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
@@ -313,7 +314,7 @@ async def rest_approve(callback: CallbackQuery):
         await callback.bot.send_message(
             user_id,
             f"✅ <b>Рест одобрен!</b>\n\n"
-            f"🎭 Роль: <b>{html.escape(role_name)}</b>\n"
+            f"🎭 Роль: <b>{esc(role_name)}</b>\n"
             f"📅 До: <b>{datetime.date.fromisoformat(rest_until).strftime('%d.%m.%Y')}</b>",
             parse_mode="HTML"
         )
@@ -323,7 +324,7 @@ async def rest_approve(callback: CallbackQuery):
     await callback.message.edit_text(
         f"✅ <b>Заявка на рест одобрена</b>\n\n"
         f"👤 <code>{user_id}</code>\n"
-        f"🎭 {html.escape(role_name)}\n"
+        f"🎭 {esc(role_name)}\n"
         f"📅 До: {datetime.date.fromisoformat(rest_until).strftime('%d.%m.%Y')}",
         parse_mode="HTML",
         reply_markup=None
@@ -356,7 +357,7 @@ async def rest_reject(callback: CallbackQuery):
     try:
         await callback.bot.send_message(
             user_id,
-            f"❌ <b>Заявка на рест отклонена.</b>\n\n🎭 Роль: <b>{html.escape(role_name or '?')}</b>",
+            f"❌ <b>Заявка на рест отклонена.</b>\n\n🎭 Роль: <b>{esc(role_name or '?')}</b>",
             parse_mode="HTML"
         )
     except Exception as e:
@@ -365,7 +366,7 @@ async def rest_reject(callback: CallbackQuery):
     await callback.message.edit_text(
         f"❌ <b>Заявка на рест отклонена</b>\n\n"
         f"👤 <code>{user_id}</code>\n"
-        f"🎭 {html.escape(role_name or '?')}",
+        f"🎭 {esc(role_name or '?')}",
         parse_mode="HTML",
         reply_markup=None
     )
@@ -373,7 +374,7 @@ async def rest_reject(callback: CallbackQuery):
 
 # ======================== /SETREST — АДМИН СТАВИТ РЕСТ ========================
 
-@router.message(Command('setrest'), Command('поставить_рест'))
+@router.message(Command('setrest', 'поставить_рест'))
 async def cmd_setrest(message: Message, state: FSMContext):
     user_id = message.from_user.id
 
@@ -436,7 +437,7 @@ async def setrest_season(callback: CallbackQuery, state: FSMContext):
 
     if not occupied:
         await callback.message.edit_text(
-            f"❌ В сезоне «{html.escape(season)}» нет занятых ролей.",
+            f"❌ В сезоне «{esc(season)}» нет занятых ролей.",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="🔙 К сезонам", callback_data="setrest_back_to_seasons")]
             ])
@@ -455,7 +456,7 @@ async def setrest_season(callback: CallbackQuery, state: FSMContext):
 
     await state.set_state(SetRestStates.choosing_role)
     await callback.message.edit_text(
-        f"📁 <b>Сезон: {html.escape(season)}</b>\n\n"
+        f"📁 <b>Сезон: {esc(season)}</b>\n\n"
         f"Выберите роль (только занятые):",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons)
@@ -520,7 +521,7 @@ async def setrest_role(callback: CallbackQuery, state: FSMContext):
 
     await callback.message.edit_text(
         f"📅 <b>Дата окончания реста</b>\n\n"
-        f"🎭 Роль: <b>{html.escape(role_name)}</b>\n"
+        f"🎭 Роль: <b>{esc(role_name)}</b>\n"
         f"👤 Владелец: <code>{owner_id}</code>\n\n"
         f"Выберите дату:",
         parse_mode="HTML",
@@ -552,7 +553,7 @@ async def setrest_reason_handler(message: Message, state: FSMContext):
 
     status_data = load_roles_status()
     if role_name not in status_data:
-        await message.answer(f"❌ Роль «{html.escape(role_name)}» не найдена.")
+        await message.answer(f"❌ Роль «{esc(role_name)}» не найдена.")
         return
 
     status_data[role_name]['status'] = 'рест'
@@ -577,9 +578,9 @@ async def setrest_reason_handler(message: Message, state: FSMContext):
         await message.bot.send_message(
             int(owner_id),
             f"🔔 <b>Вам поставлен рест</b>\n\n"
-            f"🎭 Роль: <b>{html.escape(role_name)}</b>\n"
+            f"🎭 Роль: <b>{esc(role_name)}</b>\n"
             f"📅 До: <b>{datetime.date.fromisoformat(rest_until).strftime('%d.%m.%Y')}</b>"
-            + (f"\n📝 Причина: {html.escape(reason)}" if reason else ""),
+            + (f"\n📝 Причина: {esc(reason)}" if reason else ""),
             parse_mode="HTML"
         )
     except Exception as e:
@@ -587,10 +588,10 @@ async def setrest_reason_handler(message: Message, state: FSMContext):
 
     await message.answer(
         f"✅ <b>Рест поставлен</b>\n\n"
-        f"🎭 Роль: <b>{html.escape(role_name)}</b>\n"
+        f"🎭 Роль: <b>{esc(role_name)}</b>\n"
         f"👤 Владелец: <code>{owner_id}</code>\n"
         f"📅 До: <b>{datetime.date.fromisoformat(rest_until).strftime('%d.%m.%Y')}</b>"
-        + (f"\n📝 Причина: {html.escape(reason)}" if reason else ""),
+        + (f"\n📝 Причина: {esc(reason)}" if reason else ""),
         parse_mode="HTML"
     )
     logger.info(f"Админ {user_id} поставил рест на роль {role_name} до {rest_until}")
@@ -601,7 +602,7 @@ async def setrest_skip_reason(message: Message, state: FSMContext):
 
 # ======================== /RESTLIST ========================
 
-@router.message(Command('restlist'), Command('список_рестов'))
+@router.message(Command('restlist', 'список_рестов'))
 async def cmd_restlist(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -622,7 +623,7 @@ async def cmd_restlist(message: Message):
 
     text = f"⏳ <b>Активные ресты</b> ({len(active_rests)})\n\n"
     for role_name, rest_until, owner_id in active_rests:
-        text += f"• <b>{html.escape(role_name)}</b> — до {html.escape(rest_until or '?')}\n"
+        text += f"• <b>{esc(role_name)}</b> — до {esc(rest_until or '?')}\n"
         if owner_id:
             text += f"  👤 <code>{owner_id}</code>\n"
 
@@ -634,7 +635,7 @@ async def cmd_restlist(message: Message):
 # ======================== /UNREST ========================
 
 
-@router.message(Command('unrest'), Command('снять_рест'))
+@router.message(Command('unrest', 'снять_рест'))
 async def cmd_unrest(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -684,7 +685,7 @@ async def cmd_unrest(message: Message):
     role_name = format_role_display(found_key)
 
     if role_data.get('status') != 'рест':
-        await message.answer(f"❌ Роль «{html.escape(role_name)}» не в ресте (статус: {role_data.get('status', '?')}).")
+        await message.answer(f"❌ Роль «{esc(role_name)}» не в ресте (статус: {role_data.get('status', '?')}).")
         return
 
     # Снимаем рест
@@ -701,8 +702,8 @@ async def cmd_unrest(message: Message):
                 await message.bot.send_message(
                     owner_id,
                     f"🔔 <b>Рест снят!</b>\n\n"
-                    f"🎭 Роль: <b>{html.escape(role_name)}</b>\n"
-                    f"Администратор {html.escape(message.from_user.full_name)} снял рест.",
+                    f"🎭 Роль: <b>{esc(role_name)}</b>\n"
+                    f"Администратор {esc(message.from_user.full_name)} снял рест.",
                     parse_mode="HTML"
                 )
             except Exception as e:
@@ -710,14 +711,14 @@ async def cmd_unrest(message: Message):
 
             remove_rest_request(int(owner_id))
 
-        await message.answer(f"✅ Рест с роли «{html.escape(role_name)}» снят.")
+        await message.answer(f"✅ Рест с роли «{esc(role_name)}» снят.")
         logger.info(f"Админ {user_id} снял рест с {role_name} (ID роли/юзера: {query})")
     else:
         await message.answer("❌ Ошибка при снятии реста.")
 
 # ======================== /RESTEXTEND ========================
 
-@router.message(Command('restextend'), Command('продлить_рест'))
+@router.message(Command('restextend', 'продлить_рест'))
 async def cmd_restextend(message: Message):
     user_id = message.from_user.id
     if not is_admin(user_id):
@@ -742,11 +743,11 @@ async def cmd_restextend(message: Message):
 
     role_data = get_role_by_name(role_name)
     if not role_data:
-        await message.answer(f"❌ Роль «{html.escape(role_name)}» не найдена.")
+        await message.answer(f"❌ Роль «{esc(role_name)}» не найдена.")
         return
 
     if role_data.get('status') != 'рест':
-        await message.answer(f"❌ Роль «{html.escape(role_name)}» не в ресте.")
+        await message.answer(f"❌ Роль «{esc(role_name)}» не в ресте.")
         return
 
     current_extra = role_data.get('extra', '')
@@ -772,7 +773,7 @@ async def cmd_restextend(message: Message):
                 await message.bot.send_message(
                     owner_id,
                     f"📅 <b>Рест продлён!</b>\n\n"
-                    f"🎭 Роль: <b>{html.escape(role_name)}</b>\n"
+                    f"🎭 Роль: <b>{esc(role_name)}</b>\n"
                     f"📅 Новая дата: <b>{new_date.strftime('%d.%m.%Y')}</b>\n"
                     f"Добавлено дней: <b>{days}</b>",
                     parse_mode="HTML"
@@ -783,7 +784,7 @@ async def cmd_restextend(message: Message):
             update_rest_request(int(owner_id), 'rest_until', new_extra)
 
         await message.answer(
-            f"✅ Рест роли «{html.escape(role_name)}» продлён до {new_date.strftime('%d.%m.%Y')}."
+            f"✅ Рест роли «{esc(role_name)}» продлён до {new_date.strftime('%d.%m.%Y')}."
         )
         logger.info(f"Админ {user_id} продлил рест {role_name} на {days} дней")
     else:

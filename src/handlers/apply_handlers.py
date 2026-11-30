@@ -131,7 +131,7 @@ def create_position_keyboard(user_id: int = None) -> InlineKeyboardMarkup:
     buttons.append([InlineKeyboardButton(text="❌ Отмена", callback_data="apply_cancel")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
-@router.message(Command('apply'), Command('заявка'), Command('подать_заявку'))
+@router.message(Command('apply', 'заявка', 'подать_заявку'))
 async def cmd_apply(message: types.Message, state: FSMContext):
     user_id = message.from_user.id
 
@@ -452,7 +452,7 @@ async def back_to_position(callback: CallbackQuery, state: FSMContext):
 
 # ======================== /free ========================
 
-@router.message(Command('free'), Command('освободить'), Command('свободная_роль'))
+@router.message(Command('free', 'освободить', 'свободная_роль'))
 async def cmd_free(message: types.Message):
     user_id = message.from_user.id
 
@@ -524,7 +524,7 @@ async def free_cancel(callback: CallbackQuery):
 
 # ======================== /cancel_request ========================
 
-@router.message(Command('cancel_request'), Command('отменить_заявку'))
+@router.message(Command('cancel_request', 'отменить_заявку'))
 async def cmd_cancel_request(message: types.Message):
     user_id = message.from_user.id
 

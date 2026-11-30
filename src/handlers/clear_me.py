@@ -125,7 +125,7 @@ async def _do_clear(bot, user_id: int) -> dict:
 
 # ======================== КОМАНДА /CLEARME ========================
 
-@router.message(Command('clearme'), Command('очистить_меня'))
+@router.message(Command('clearme', 'очистить_меня'))
 async def cmd_clearme(message: Message, state: FSMContext):
     """Юзер чистит свои данные. 3 шага подтверждения."""
     user_id = message.from_user.id

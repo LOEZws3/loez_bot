@@ -21,6 +21,7 @@ from utils.counters import (
 )
 from utils.warns_utils import add_warn
 from utils.settings_utils import get_messages_norm, get_setting
+from utils.text_utils import esc
 
 logger = logging.getLogger(__name__)
 router = Router()
@@ -298,7 +299,7 @@ async def _check_profile_completeness(message: types.Message, user_id: int):
         ])
 
         await message.reply(
-            f"⚠️ <b>{html.escape(message.from_user.full_name)}</b>, у нас недостаточно информации о вас!\n"
+            f"⚠️ <b>{esc(message.from_user.full_name)}</b>, у нас недостаточно информации о вас!\n"
             f"Пожалуйста, заполните:\n<b>{'\n'.join(f'• {m}' for m in missing)}</b>\n\n"
             f"<i>(Это сообщение появляется раз в {cooldown_hours} ч. и только если профиль не заполнен)</i>",
             parse_mode="HTML",
@@ -396,7 +397,7 @@ async def on_user_join(update: ChatMemberUpdated):
 
             await update.bot.send_message(
                 chat_id=update.chat.id,
-                text=f"👋 Привет, {html.escape(user.first_name)}!\n\n"
+                text=f"👋 Привет, {esc(user.first_name)}!\n\n"
                      f"❗ Для полного доступа зарегистрируйтесь:\n"
                      f"1. Напишите @{bot_info.username} в личку\n"
                      f"2. Используйте команду /start и согласитесь с правилами.",

@@ -53,6 +53,7 @@ from utils.user_history import load_user_history
 from utils.settings_utils import get_messages_norm, get_messages_norm_low
 from .keyboards import get_main_keyboard
 from utils.norm_utils import get_user_category, get_emoji
+from utils.text_utils import esc
 
 logger = logging.getLogger(__name__)
 router = Router()
@@ -130,7 +131,7 @@ def _build_months_keyboard() -> InlineKeyboardMarkup:
 # 🆕 /start и Согласие с Политикой (152-ФЗ)
 # ============================================================
 
-@router.message(Command('start'), Command('старт'))
+@router.message(Command('start', 'старт'))
 async def cmd_start(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if user_id is None:
@@ -176,7 +177,7 @@ async def cmd_start(message: Message):
         elif request.get('status') == 'rejected':
             status_text = "\n\n❌ Ваша заявка отклонена. Попробуйте подать новую."
 
-    safe_name = html.escape(message.from_user.full_name)
+    safe_name = esc(message.from_user.full_name)
     
     if is_returning:
         greeting = f"👋 <b>С возвращением, {safe_name}!</b>\n\n"
@@ -229,7 +230,7 @@ async def agree_privacy_callback(callback: CallbackQuery):
         pass
     
     # СРАЗУ ПОКАЗЫВАЕМ МЕНЮ, чтобы не заставлять писать /start
-    safe_name = html.escape(callback.from_user.full_name)
+    safe_name = esc(callback.from_user.full_name)
     text = (
         f"✅ <b>Спасибо! Вы приняли условия.</b>\n\n"
         f"👋 Добро пожаловать, <b>{safe_name}</b>!\n\n"
@@ -244,7 +245,7 @@ async def agree_privacy_callback(callback: CallbackQuery):
 # 📚 /help
 # ============================================================
 
-@router.message(Command('help'), Command('помощь'), Command('хелп'))
+@router.message(Command('help', 'помощь', 'хелп'))
 async def cmd_help(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if user_id is None:
@@ -510,7 +511,7 @@ async def help_back_callback(callback: CallbackQuery):
 # 🎂 /setbirthday
 # ============================================================
 
-@router.message(Command('setbirthday'), Command('др'), Command('день_рождения'), Command('установить_др'))
+@router.message(Command('setbirthday', 'др', 'день_рождения', 'установить_др'))
 async def cmd_setbirthday(message: Message, state: FSMContext):
     user_id = message.from_user.id
 
@@ -660,7 +661,7 @@ async def bday_cancel(callback: CallbackQuery, state: FSMContext):
 # 🔔 /subnorm, /unsubnorm
 # ============================================================
 
-@router.message(Command('subnorm'), Command('подписка_норма'))
+@router.message(Command('subnorm', 'подписка_норма'))
 async def cmd_subnorm(message: Message):
     user_id = message.from_user.id
 
@@ -685,7 +686,7 @@ async def cmd_subnorm(message: Message):
     )
     logger.info(f"🔔 {user_id} подписался на уведомления о норме")
 
-@router.message(Command('unsubnorm'), Command('отписка_норма'))
+@router.message(Command('unsubnorm', 'отписка_норма'))
 async def cmd_unsubnorm(message: Message):
     user_id = message.from_user.id
 
@@ -714,7 +715,7 @@ async def cmd_unsubnorm(message: Message):
 # 📖 /about
 # ============================================================
 
-@router.message(Command('about'), Command('о_боте'), Command('инфо'))
+@router.message(Command('about', 'о_боте', 'инфо'))
 async def cmd_about(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if user_id is None:
@@ -747,7 +748,7 @@ async def cmd_about(message: Message):
 # 📖 /aboutme
 # ============================================================
 
-@router.message(Command('aboutme'), Command('обо_мне'), Command('я'))
+@router.message(Command('aboutme', 'обо_мне', 'я'))
 async def cmd_aboutme(message: Message):
     user = message.from_user
     if user is None:
@@ -786,8 +787,8 @@ async def cmd_aboutme(message: Message):
         rest_end = user_data.get('rest_end_date', '?')
         rest_text = f"\n⏳ <b>В ресте до:</b> {rest_end}"
 
-    safe_name = html.escape(user.full_name)
-    safe_username = html.escape(user.username if user.username else 'не указан')
+    safe_name = esc(user.full_name)
+    safe_username = esc(user.username if user.username else 'не указан')
 
     text = (
         f"📝 <b>Ваши данные</b>\n\n"
@@ -808,7 +809,7 @@ async def cmd_aboutme(message: Message):
 # 📖 /update
 # ============================================================
 
-@router.message(Command('update'), Command('обновить'))
+@router.message(Command('update', 'обновить'))
 async def cmd_update(message: Message):
     user = message.from_user
     if user is None:
@@ -836,8 +837,8 @@ async def cmd_update(message: Message):
     if user_role:
         await message.answer(
             f"👤 <b>Ваши данные:</b>\n\n"
-            f"📌 Имя: {html.escape(user_data['full_name'])}\n"
-            f"🎭 Персонаж: {html.escape(user_role)}\n\n"
+            f"📌 Имя: {esc(user_data['full_name'])}\n"
+            f"🎭 Персонаж: {esc(user_role)}\n\n"
             f"✅ Вы зарегистрированы!\n"
             f"📌 Чтобы обновить данные, перейдите в бота:\n"
             f"👉 @REG_sf_BOT",
@@ -856,7 +857,7 @@ async def cmd_update(message: Message):
 # ⌨️ УПРАВЛЕНИЕ КЛАВИАТУРОЙ
 # ============================================================
 
-@router.message(Command('hide'), Command('скрыть'))
+@router.message(Command('hide', 'скрыть'))
 async def cmd_hide(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if user_id is None:
@@ -871,7 +872,7 @@ async def cmd_hide(message: Message):
     )
     logger.info(f"👤 Пользователь {user_id} скрыл клавиатуру")
 
-@router.message(Command('menu'), Command('меню'))
+@router.message(Command('menu', 'меню'))
 async def cmd_menu(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if user_id is None:
@@ -917,7 +918,7 @@ def _build_members_keyboard(page: int) -> tuple[str, InlineKeyboardMarkup]:
         if username:
             name_part = f"@{username}"
         else:
-            name_part = html.escape(u.get('full_name', '?'))[:15]
+            name_part = esc(u.get('full_name', '?'))[:15]
 
         role_key = get_user_role_key(uid)
         if role_key:
@@ -944,7 +945,7 @@ def _build_members_keyboard(page: int) -> tuple[str, InlineKeyboardMarkup]:
 
     return text, InlineKeyboardMarkup(inline_keyboard=buttons)
 
-@router.message(Command('members'), Command('участники'), Command('состав'))
+@router.message(Command('members', 'участники', 'состав'))
 async def cmd_members(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if user_id is None:
@@ -1017,14 +1018,14 @@ async def member_view_callback(callback: CallbackQuery):
     text += f"🆔 ID: <code>{target_id}</code>\n"
     
     if user_data:
-        text += f"👤 Имя: {html.escape(user_data.get('full_name', '?'))}\n"
+        text += f"👤 Имя: {esc(user_data.get('full_name', '?'))}\n"
         username = user_data.get('username')
         text += f"🔖 Юзернейм: @{username if username else 'не указан'}\n"
     else:
         text += f"👤 Не найден в users.json\n"
 
     text += f"⭐ Ранг: {rank_name}\n"
-    text += f"🎭 Роль: {html.escape(role) if role else 'нет'}\n"
+    text += f"🎭 Роль: {esc(role) if role else 'нет'}\n"
     text += f"🔄 Смен роли: <b>{changes}</b>\n"
     
     bday_display = birthday if birthday and birthday != "00.00" else "не указан"
@@ -1040,7 +1041,7 @@ async def member_view_callback(callback: CallbackQuery):
         if "message is not modified" not in str(e):
             logger.error(f"Ошибка просмотра карточки: {e}")
 
-@router.message(Command('roles'), Command('роли'))
+@router.message(Command('roles', 'роли'))
 async def cmd_roles(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if user_id is None:
@@ -1073,7 +1074,7 @@ async def cmd_roles(message: Message):
                     status_text = "⏳ ожидает"
                 else:
                     status_text = "🔴 занята"
-                season_text += f"  • {html.escape(role_name)} — {status_text}\n"
+                season_text += f"  • {esc(role_name)} — {status_text}\n"
             season_text += "\n"
 
             if len(text) + len(season_text) > 3900:
@@ -1108,7 +1109,7 @@ async def cmd_roles(message: Message):
         reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons)
     )
 
-@router.message(Command('stats'), Command('стата'), Command('статистика'))
+@router.message(Command('stats', 'стата', 'статистика'))
 async def cmd_stats(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if user_id is None:
@@ -1148,10 +1149,10 @@ async def show_roles_by_season(callback: CallbackQuery):
     roles = get_roles_by_season(season)
 
     if not roles:
-        await callback.message.edit_text(f"📭 В сезоне '{html.escape(season)}' нет ролей.")
+        await callback.message.edit_text(f"📭 В сезоне '{esc(season)}' нет ролей.")
         return
 
-    text = f"📂 <b>{html.escape(season)}</b>\n\n"
+    text = f"📂 <b>{esc(season)}</b>\n\n"
     for role in roles:
         role_name = role.get('name', '?')
         status = role.get('status', 'свободна')
@@ -1166,7 +1167,7 @@ async def show_roles_by_season(callback: CallbackQuery):
             status_text = "⏳ ожидает"
         else:
             status_text = "🔴 занята"
-        text += f"  • {html.escape(role_name)} — {status_text}\n"
+        text += f"  • {esc(role_name)} — {status_text}\n"
 
     buttons = [
         [InlineKeyboardButton(text="🔙 Назад к сезонам", callback_data="back_to_seasons_list")],
@@ -1301,7 +1302,7 @@ def _render_mynorm_chart(user_id: int) -> tuple:
     return filepath, caption
 
 
-@router.message(Command('mynorm'), Command('майнорм'), Command('моя_норма'), Command('норма'))
+@router.message(Command('mynorm', 'майнорм', 'моя_норма', 'норма'))
 async def cmd_mynorm(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if not user_id:
@@ -1390,7 +1391,7 @@ async def mynorm_refresh(callback: CallbackQuery):
 # 📜 /history (История)
 # ============================================================
 
-@router.message(Command('history'), Command('история'))
+@router.message(Command('history', 'история'))
 async def cmd_history(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if not user_id:
@@ -1424,12 +1425,12 @@ async def cmd_history(message: Message):
     text += f"🆔 ID: <code>{target_id}</code>\n\n"
     
     if user_data:
-        text += f"👤 Имя: {html.escape(user_data.get('full_name', '—'))}\n"
+        text += f"👤 Имя: {esc(user_data.get('full_name', '—'))}\n"
         text += f"🔖 Юзернейм: @{user_data.get('username', '—')}\n"
     
     text += "<b>Данные из истории:</b>\n"
     if history.get('role_key'):
-        text += f"🎭 Роль: {html.escape(history.get('role_key'))} (ID: {history.get('role_id', '?')})\n"
+        text += f"🎭 Роль: {esc(history.get('role_key'))} (ID: {history.get('role_id', '?')})\n"
     if history.get('birthday'):
         text += f"🎂 ДР: {history.get('birthday')}\n"
     if history.get('last_message_at'):

@@ -16,6 +16,7 @@ from utils.user_utils import load_users
 from utils.norm_utils import get_user_category, get_emoji, get_category_label
 from utils.counters import load_counters
 import logging
+from utils.text_utils import esc
 
 logger = logging.getLogger(__name__)
 router = Router()
@@ -185,7 +186,7 @@ def _build_stats_keyboard(current_period: str = 'base') -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text="🔄 Обновить", callback_data=f"stats_period_{current_period}")],
     ])
 
-@router.message(Command('stats'), Command('стата'), Command('статистика'))
+@router.message(Command('stats', 'стата', 'статистика'))
 async def cmd_stats(message: Message):
     user_id = message.from_user.id if message.from_user else None
     if user_id is None:
@@ -344,6 +345,6 @@ async def stats_top_week_callback(callback: CallbackQuery):
         uid = int(uid_str)
         user_data = get_user_by_id(uid)
         name = user_data.get('full_name', f'ID {uid}') if user_data else f'ID {uid}'
-        text += f"{i}. {html.escape(name)} — <b>{count}</b> соо\n"
+        text += f"{i}. {esc(name)} — <b>{count}</b> соо\n"
 
     await callback.message.answer(text, parse_mode="HTML")
