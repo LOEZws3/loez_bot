@@ -98,6 +98,11 @@
         .diag-val { font-size: 18px; font-weight: bold; color: var(--button-color); word-break: break-all; }
         .diag-name { font-size: 12px; color: var(--hint-color); margin-top: 4px; }
         .diag-full { grid-column: 1 / -1; }
+        .diag-actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+        .diag-btn { background: var(--secondary-bg); color: var(--text-color); border: 1px solid rgba(128, 128, 128, 0.25); border-radius: 12px; padding: 10px 8px; font-size: 13px; font-weight: 700; cursor: pointer; transition: 0.2s; }
+        .diag-btn:hover { border-color: var(--button-color); transform: translateY(-1px); }
+        .diag-btn:active { transform: scale(0.98); }
+        .diag-btn.danger { color: #e74c3c; border-color: rgba(231, 76, 60, 0.4); }
         
         .charts-row { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
         .chart-box { flex: 1; min-width: 100px; height: 140px; position: relative; background: var(--secondary-bg); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center;}
@@ -119,6 +124,9 @@
     </style>
 </head>
 <body>
+
+    <!-- 🆕 Слой летящих огоньков (включается только для титула fire) -->
+    <div id="fire-embers" aria-hidden="true"></div>
 
     <div class="header" id="user-profile">
         <div class="avatar" id="user-avatar">👤</div>
@@ -191,9 +199,39 @@
         .title-fire { display: inline-block; animation: fireGlow 1.1s infinite alternate; }
         .title-legend { color: #ffd700; text-shadow: 0 0 8px rgba(255,215,0,.6); }
         .title-floodgod { color: #b388ff; text-shadow: 0 0 8px rgba(179,136,255,.7); }
-        .shop-card { background: var(--secondary-bg-color); border-radius: 12px; padding: 14px; margin-bottom: 10px; }
+        /* 🆕 Рестайл карточек магазина/рейтинга */
+        .shop-card {
+            background: var(--secondary-bg);
+            border-radius: 16px;
+            padding: 14px 16px;
+            margin-bottom: 10px;
+            border: 1px solid rgba(128, 128, 128, 0.22);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+            transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+        }
+        .shop-card:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.2); border-color: var(--button-color); }
         .shop-price { color: #ffd700; font-weight: 600; }
         .shop-bought { color: #2ecc71; font-weight: 600; }
+        .shop-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+        .shop-badge-price { background: rgba(255, 215, 0, 0.16); color: #ffd700; }
+        .shop-badge-owned { background: rgba(46, 204, 113, 0.16); color: #2ecc71; }
+
+        /* 🆕 Летящие огоньки (только для титула fire) */
+        #fire-embers { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+        .fire-ember {
+            position: absolute; bottom: -12px; width: 6px; height: 6px; border-radius: 50%;
+            background: radial-gradient(circle, #ffe082 0%, #ff9800 45%, #ff3d00 100%);
+            box-shadow: 0 0 8px rgba(255, 106, 0, 0.85);
+            opacity: 0;
+            animation: emberRise linear infinite, emberFlicker 0.9s ease-in-out infinite alternate;
+        }
+        @keyframes emberRise {
+            0% { transform: translateY(0) scale(1); opacity: 0; }
+            10% { opacity: 0.9; }
+            70% { opacity: 0.65; }
+            100% { transform: translateY(-105vh) scale(0.35); opacity: 0; }
+        }
+        @keyframes emberFlicker { from { filter: brightness(0.85); } to { filter: brightness(1.3); } }
     </style>
 
     <div id="rating" class="tab-content">
@@ -244,7 +282,28 @@
             </div>
         </div>
         <div class="diag-grid" id="diag-container"></div>
-        <button class="btn-primary" onclick="fetchAdminDiag()" style="margin-top: 20px;">🔄 Обновить данные</button>
+        <div class="diag-actions">
+            <button class="diag-btn" onclick="diagAction('restart_api')">🔄 API</button>
+            <button class="diag-btn" onclick="diagAction('restart_bot')">🔄 Бот</button>
+            <button class="diag-btn danger" onclick="diagAction('shutdown')">🛑 Стоп</button>
+            <button class="diag-btn" onclick="diagAction('backup')">📦 Бэкап</button>
+            <button class="diag-btn" onclick="diagAction('clear_cache')">🧹 Кэш</button>
+            <button class="diag-btn" onclick="diagAction('fix_integrity')">🛠 Починить</button>
+            <button class="diag-btn" onclick="diagAction('selfcheck')">🔍 Self-Check</button>
+        </div>
+        <div class="profile-card" style="margin-top: 4px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                <div class="section-title" style="margin-bottom: 0;">📈 Активность (диаг)</div>
+                <div class="chart-toggle">
+                    <button class="active" onclick="switchDiagChart('day', this)">День</button>
+                    <button onclick="switchDiagChart('week', this)">Неделя</button>
+                    <button onclick="switchDiagChart('month', this)">Месяц</button>
+                </div>
+            </div>
+            <div class="chart-container"><canvas id="diagBarChart"></canvas></div>
+        </div>
+        <div id="selfcheck-report" style="display: none; white-space: pre-wrap; font-size: 12px; background: rgba(0, 0, 0, 0.18); border-radius: 12px; padding: 12px; color: var(--hint-color);"></div>
+        <button class="btn-primary" onclick="fetchAdminDiag()" style="margin-top: 0;">🔄 Обновить данные</button>
         <a href="/api/admin/logs" target="_blank" class="btn-danger" style="display: block; text-align: center; text-decoration: none; box-sizing: border-box;">📥 Скачать последние 50 строк логов</a>
     </div>
 
@@ -344,6 +403,13 @@
                 <p style="color: var(--hint-color); font-size: 14px; margin-bottom: 8px;">🎂 Дата рождения</p>
                 <input type="date" id="input-birthday" class="settings-input">
             </div>
+            <div>
+                <p style="color: var(--hint-color); font-size: 14px; margin-bottom: 8px;">🔥 Анимация огня</p>
+                <label style="display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer;">
+                    <input type="checkbox" id="input-fire-anim" onchange="saveFireAnim(this.checked)" style="width: 18px; height: 18px;">
+                    <span>Отключить анимацию огня</span>
+                </label>
+            </div>
             <button class="btn-primary" onclick="saveSettings()">💾 Сохранить</button>
             <button class="btn-danger" onclick="closeSettings()">Закрыть</button>
         </div>
@@ -366,6 +432,8 @@
         let myChart = null; 
         let myAdminChart = null; 
         let cpuChart = null, ramChart = null, uptimeChart = null;
+        let diagBarChart = null;
+        let currentDiagPeriod = 'day';
         let currentChartMode = 'weekly'; 
         let currentTopMode = 'week';
 
@@ -407,7 +475,7 @@
             if (tabName === 'shop') fetchShop();
             if (tabName === 'admin') { document.getElementById('admin-container').innerHTML = getSkeletonHTML(3); fetchAdminRequests(); }
             if (tabName === 'admin-stats') fetchAdminStats();
-            if (tabName === 'admin-diag') fetchAdminDiag(); 
+            if (tabName === 'admin-diag') { fetchAdminDiag(); fetchDiagChart(currentDiagPeriod); }
             if (tabName === 'admin-console') startConsole();
         }
 
@@ -610,7 +678,10 @@
                     card.className = 'shop-card';
                     const cls = t.css === 'fire' ? 'title-fire' : (t.css ? 'title-' + t.css : '');
                     card.innerHTML = `
-                        <div style="font-size: 18px;"><span class="${cls}">${t.emoji}</span> <b>${t.name}</b></div>
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                            <div style="font-size: 18px;"><span class="${cls}">${t.emoji}</span> <b>${t.name}</b></div>
+                            <span class="shop-badge ${t.owned ? 'shop-badge-owned' : 'shop-badge-price'}">${t.owned ? '✅ Куплено' : t.price + ' 🪙'}</span>
+                        </div>
                         <div style="color: var(--hint-color); font-size: 13px; margin: 4px 0 8px;">${t.desc}</div>
                     `;
                     if (t.owned) {
@@ -670,8 +741,10 @@
                 const container = document.getElementById('profile-data');
                 if (data.status === 'ok') {
                     const u = data.user;
-                    userProfile = u; 
+                    userProfile = u;
+                    window.userProfile = userProfile;
                     applyTheme(u.theme);
+                    renderFireEmbers();
                     updateHeaderAvatar();
                     let restText = u.rest ? '<span style="color: #e74c3c;">В ресте</span>' : '<span style="color: #2ecc71;">Активен</span>';
                     let bday = u.birthday && u.birthday !== '00.00' ? u.birthday : 'не указан';
@@ -692,6 +765,51 @@
             } catch (error) { document.getElementById('profile-data').innerHTML = `<p style="color: #e74c3c; text-align: center;">Ошибка</p>`; }
         }
 
+        // ============================================================
+        // 🔥 ЛЕТЯЩИЕ ОГОНЬКИ (титул fire + персональный тумблер)
+        // ============================================================
+        let fireEmbersEnabled = false;
+
+        function renderFireEmbers() {
+            const layer = document.getElementById('fire-embers');
+            if (!layer) return;
+            const prof = window.userProfile || userProfile;
+            const title = prof && prof.title;
+            const wanted = !!(title && title.css === 'fire' && !(prof && prof.fire_anim_disabled));
+            layer.innerHTML = '';
+            fireEmbersEnabled = wanted;
+            if (!wanted) return;
+
+            const count = 18 + Math.floor(Math.random() * 8); // 18–25 искр
+            for (let i = 0; i < count; i++) {
+                const spark = document.createElement('div');
+                spark.className = 'fire-ember';
+                const size = 4 + Math.random() * 5;
+                spark.style.left = (Math.random() * 100) + '%';
+                spark.style.width = size + 'px';
+                spark.style.height = size + 'px';
+                spark.style.animationDelay = '-' + (Math.random() * 6).toFixed(2) + 's, -' + (Math.random() * 0.9).toFixed(2) + 's';
+                spark.style.animationDuration = (4 + Math.random() * 4).toFixed(2) + 's, 0.9s';
+                layer.appendChild(spark);
+            }
+        }
+
+        async function saveFireAnim(disabled) {
+            const prof = window.userProfile || userProfile;
+            if (!prof) return;
+            prof.fire_anim_disabled = !!disabled;
+            window.userProfile = prof;
+            userProfile = prof;
+            renderFireEmbers();
+            try {
+                const resp = await fetch('/api/update_profile', {
+                    method: 'POST', headers: getHeaders(),
+                    body: JSON.stringify({ fire_anim_disabled: !!disabled })
+                });
+                if (!resp.ok) tg.showAlert('❌ Не удалось сохранить настройку');
+            } catch (e) { tg.showAlert('❌ Ошибка сети'); }
+        }
+
         function openSettings() {
             if (!userProfile) return;
             tg.HapticFeedback.impactOccurred('medium');
@@ -701,6 +819,8 @@
                 const [d, m] = userProfile.birthday.split('.');
                 document.getElementById('input-birthday').value = `${new Date().getFullYear()}-${m}-${d}`;
             } else document.getElementById('input-birthday').value = '';
+            const fireToggle = document.getElementById('input-fire-anim');
+            if (fireToggle) fireToggle.checked = !!userProfile.fire_anim_disabled;
             applyTheme(userProfile.theme || 'default');
             document.getElementById('settings-modal').classList.add('active');
         }
@@ -775,10 +895,23 @@
                 const data = await response.json();
                 if (data.status === 'ok') {
                     const d = data.diag;
+                    const bg = d.background || {};
+                    const integ = d.integrity || {};
+                    const q = bg.queue || {};
+                    const hbAge = bg.age_seconds;
+                    const hbText = bg.heartbeat ? (hbAge === null ? '—' : hbAge + 'с назад') : 'нет сигнала';
+                    const tasksList = (bg.tasks || []).slice(0, 3).map(t => `${t.type} → ${t.next_run_at || '—'}`).join('<br>');
                     container.innerHTML = `
                         <div class="diag-card"><div class="diag-val">${d.bot_uptime}</div><div class="diag-name">Uptime Бота</div></div>
                         <div class="diag-card"><div class="diag-val">${d.api_uptime}</div><div class="diag-name">Uptime API</div></div>
                         <div class="diag-card"><div class="diag-val">${d.proxy}</div><div class="diag-name">Прокси</div></div>
+                        <div class="diag-card"><div class="diag-val">${d.proxy_ping_ms === null || d.proxy_ping_ms === undefined ? '❌' : d.proxy_ping_ms + ' мс'}</div><div class="diag-name">Пинг прокси${d.proxy_error ? ' (' + d.proxy_error + ')' : ''}</div></div>
+                        <div class="diag-card"><div class="diag-val">${integ.broken_json ?? 0}</div><div class="diag-name">Битых JSON</div></div>
+                        <div class="diag-card"><div class="diag-val">${integ.roles_without_owner ?? 0}</div><div class="diag-name">Ролей без владельца</div></div>
+                        <div class="diag-card"><div class="diag-val">${integ.pending_requests ?? 0}</div><div class="diag-name">Pending-заявок</div></div>
+                        <div class="diag-card"><div class="diag-val">${q.size ?? 0}</div><div class="diag-name">Задач в очереди</div></div>
+                        <div class="diag-card diag-full"><div class="diag-val" style="font-size:13px; font-weight:normal; text-align:left;">${tasksList || 'Очередь пуста'}</div><div class="diag-name">Задачи (тип → next_run_at)</div></div>
+                        <div class="diag-card diag-full"><div class="diag-val" style="font-size:13px; font-weight:normal;">Heartbeat: ${hbText}${q.by_type && Object.keys(q.by_type).length ? ' · ' + JSON.stringify(q.by_type) : ''}</div><div class="diag-name">Фоновые задачи бота</div></div>
                         <div class="diag-card diag-full"><div class="diag-val" style="font-size:12px; font-weight:normal;">${d.last_error}</div><div class="diag-name">Последняя ошибка</div></div>
                     `;
                     const btnColor = getComputedStyle(document.body).getPropertyValue('--button-color').trim();
@@ -800,9 +933,53 @@
                     const upH = (u.uptime / 3600).toFixed(1);
                     const bugH = (u.bugtime / 3600).toFixed(1);
                     const downH = (u.downtime / 3600).toFixed(1);
-                    uptimeChart = new Chart(ctxUp, { type: 'pie', data: { labels: [`Uptime (${upH}ч)`, `Bugtime (${bugH}ч)`, `Downtime (${downH}ч)`], datasets: [{ data: [u.uptime, u.bugtime, u.downtime], backgroundColor: ['#2ecc71', '#eab308', '#e74c3c'], borderWidth: 0 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { color: '#888', font: {size: 10} } } } } });
+                    uptimeChart = new Chart(ctxUp, { type: 'doughnut', data: { labels: [`Uptime (${upH}ч)`, `Bugtime (${bugH}ч)`, `Downtime (${downH}ч)`], datasets: [{ data: [u.uptime, u.bugtime, u.downtime], backgroundColor: ['#2ecc71', '#eab308', '#e74c3c'], borderWidth: 0 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '60%', plugins: { legend: { position: 'right', labels: { color: '#888', font: {size: 10} } } } } });
                 }
             } catch (e) { container.innerHTML = '<p style="grid-column: 1 / -1; text-align: center; color: #e74c3c;">Ошибка</p>'; }
+        }
+
+        function switchDiagChart(period, btnElement) {
+            currentDiagPeriod = period;
+            document.querySelectorAll('#admin-diag .chart-toggle button').forEach(btn => btn.classList.remove('active'));
+            if (btnElement) btnElement.classList.add('active');
+            fetchDiagChart(period);
+        }
+
+        async function fetchDiagChart(period) {
+            try {
+                const resp = await fetch(`/api/admin/diag/chart?period=${period || 'day'}`, { headers: getHeaders() });
+                const data = await resp.json();
+                if (data.status !== 'ok') return;
+                const btnColor = getComputedStyle(document.body).getPropertyValue('--button-color').trim();
+                const ctx = document.getElementById('diagBarChart').getContext('2d');
+                if (diagBarChart) diagBarChart.destroy();
+                diagBarChart = new Chart(ctx, { type: 'bar', data: { labels: data.labels, datasets: [{ label: 'Сообщений', data: data.counts, backgroundColor: btnColor, borderRadius: 6, maxBarThickness: 34 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, grid: { color: 'rgba(128,128,128,0.1)' }, ticks: { color: '#888', precision: 0 } }, x: { grid: { display: false }, ticks: { color: '#888' } } } } });
+            } catch (e) { console.error('diag chart', e); }
+        }
+
+        async function diagAction(name) {
+            const labels = { restart_api: '🔄 API', restart_bot: '🔄 Бот', shutdown: '🛑 Стоп', backup: '📦 Бэкап', clear_cache: '🧹 Кэш', fix_integrity: '🛠 Починить', selfcheck: '🔍 Self-Check' };
+            try {
+                const resp = await fetch('/api/admin/diag/action', { method: 'POST', headers: getHeaders(), body: JSON.stringify({ action: name }) });
+                const data = await resp.json().catch(() => ({}));
+                if (!resp.ok) { tg.showAlert('❌ ' + (data.detail || 'Ошибка')); return; }
+                tg.HapticFeedback.notificationOccurred('success');
+                if (name === 'selfcheck') {
+                    const report = (data.report || 'Пусто').replace(/<[^>]+>/g, '');
+                    const box = document.getElementById('selfcheck-report');
+                    if (box) { box.style.display = 'block'; box.innerText = report; }
+                    tg.showAlert('🔍 ' + report.slice(0, 400));
+                } else if (name === 'backup') {
+                    tg.showAlert('📦 Бэкап: ' + (data.file || 'готово'));
+                } else if (name === 'fix_integrity') {
+                    tg.showAlert('🛠 Исправлено связей: ' + (data.fixed ?? 0));
+                } else if (name === 'restart_bot' || name === 'shutdown') {
+                    tg.showAlert('✅ Команда отправлена боту: ' + (labels[name] || name));
+                } else {
+                    tg.showAlert('✅ ' + (labels[name] || name) + ' — ок');
+                }
+                fetchAdminDiag();
+            } catch (e) { tg.showAlert('❌ Ошибка сети'); }
         }
 
         async function fetchMyApplications() {

@@ -46,6 +46,7 @@ def load_users(chat_id: int = None) -> list:
             'rating': float(info.get('rating', 50)),
             'coins': float(info.get('coins', 0.0)),
             'purchased_title': info.get('purchased_title'),
+            'fire_anim_disabled': bool(info.get('fire_anim_disabled', False)),
         })
     return result
 
@@ -75,6 +76,7 @@ def save_users(users: list, chat_id: int = None) -> bool:
             'rating': float(u.get('rating', 50)),
             'coins': float(u.get('coins', 0.0)),
             'purchased_title': u.get('purchased_title'),
+            'fire_anim_disabled': bool(u.get('fire_anim_disabled', False)),
         }
     return parsers.save_users(data, chat_id)
 

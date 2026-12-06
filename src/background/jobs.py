@@ -439,3 +439,12 @@ async def cleanup_tick(payload, ctx):
         logger.info(f"🧹 Напоминание о чистке отправлено ({marker})")
     except Exception as e:
         logger.error(f"❌ Ошибка cleanup_tick: {e}")
+
+
+async def bot_control(payload, ctx):
+    """Команда управления ботом из WebApp (restart/shutdown)."""
+    try:
+        from utils.bot_control import bot_control as _process
+        await _process(payload, ctx)
+    except Exception as e:
+        logger.error(f"❌ bot_control: {e}")

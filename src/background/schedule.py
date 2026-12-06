@@ -24,6 +24,7 @@ SCHEDULES = {
     'birthday_personal': {'daily': '00:00'},
     'birthday_group': {'daily': '12:00'},
     'cleanup_tick': {'interval': 300},
+    'bot_control': {'interval': 5},
 }
 
 HANDLERS = {
@@ -41,6 +42,7 @@ HANDLERS = {
     'birthday_personal': jobs.birthday_personal,
     'birthday_group': jobs.birthday_group,
     'cleanup_tick': jobs.cleanup_tick,
+    'bot_control': jobs.bot_control,
 }
 
 

@@ -42,6 +42,8 @@ GLOBAL_USER_FIELDS = {
     'notify_norm', 'rating', 'custom_nickname', 'theme', 'avatar_emoji',
     # 🆕 З3 (02.12.2026): геймификация и экономика
     'coins', 'purchased_title',
+    # 🆕 webapp (06.12.2026): отключение анимации огня (глобально на юзера)
+    'fire_anim_disabled',
 }
 
 # Поля, которые живут в папке конкретного флуда
@@ -64,6 +66,8 @@ DEFAULT_GLOBAL = {
     # 🆕 З3 (02.12.2026)
     'coins': 0.0,
     'purchased_title': None,
+    # 🆕 webapp: анимация огня включена по умолчанию
+    'fire_anim_disabled': False,
 }
 
 DEFAULT_PERSONAL = {

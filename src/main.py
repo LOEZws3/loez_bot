@@ -296,6 +296,13 @@ async def run_bot():
     logger.info(f"✅ Зарегистрировано {len(routers)} роутеров")
     dp.errors.register(on_error)
     dp.shutdown.register(on_shutdown)
+    if os.getenv('SEDRIKAI_BOT_TOKEN'):
+        try:
+            from sedrikai_bot import run_sedrikai_bot
+            asyncio.create_task(run_sedrikai_bot(), name="sedrikai_bot")
+            logger.info("📨 Пересыльщик SedrikAI запущен")
+        except Exception as e:
+            logger.error(f"❌ Не удалось запустить пересыльщика: {e}")
     while True:
         try:
             if bot is None:

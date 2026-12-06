@@ -90,3 +90,7 @@ src/middlewares/__pycache__/registration_check.cpython-314.pyc
 AI_CONTEXT.md
 memory_ai.md
 
+
+# Внешний проект/черновики — не коммитим (внутри .env)
+bot/
+tmp*/
