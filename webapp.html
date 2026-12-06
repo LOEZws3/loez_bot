@@ -134,6 +134,8 @@
         <button class="tab-btn" onclick="openTab('roles', this)">📜 Роли</button>
         <button class="tab-btn" onclick="openTab('apps', this)">📝 Заявки</button>
         <button class="tab-btn" onclick="openTab('top', this)">🏆 Топ</button>
+        <button class="tab-btn" onclick="openTab('rating', this)">🏆 Рейтинг</button>
+        <button class="tab-btn" onclick="openTab('shop', this)">🛒 Магазин</button>
         <button class="tab-btn" id="admin-tab-btn" style="display: none;" onclick="openTab('admin', this)">🔐 Админка</button>
         <button class="tab-btn" id="stats-tab-btn" style="display: none;" onclick="openTab('admin-stats', this)">📊 Стата</button>
         <button class="tab-btn" id="diag-tab-btn" style="display: none;" onclick="openTab('admin-diag', this)">🩺 Диаг</button>
@@ -178,6 +180,31 @@
             </div>
         </div>
         <div class="roles-list" id="top-container"></div>
+    </div>
+
+    <style>
+        @keyframes fireGlow {
+            0%   { text-shadow: 0 0 4px #ff6a00, 0 0 8px #ff3d00; transform: translateY(0); }
+            50%  { text-shadow: 0 0 10px #ffa000, 0 0 20px #ff3d00; transform: translateY(-1px); }
+            100% { text-shadow: 0 0 6px #ff3d00, 0 0 14px #ff6a00; transform: translateY(0); }
+        }
+        .title-fire { display: inline-block; animation: fireGlow 1.1s infinite alternate; }
+        .title-legend { color: #ffd700; text-shadow: 0 0 8px rgba(255,215,0,.6); }
+        .title-floodgod { color: #b388ff; text-shadow: 0 0 8px rgba(179,136,255,.7); }
+        .shop-card { background: var(--secondary-bg-color); border-radius: 12px; padding: 14px; margin-bottom: 10px; }
+        .shop-price { color: #ffd700; font-weight: 600; }
+        .shop-bought { color: #2ecc71; font-weight: 600; }
+    </style>
+
+    <div id="rating" class="tab-content">
+        <div class="section-title">🏆 Рейтинг флуда</div>
+        <div id="rating-container"></div>
+    </div>
+
+    <div id="shop" class="tab-content">
+        <div class="section-title">🛒 Магазин титулов</div>
+        <div id="shop-balance" style="color: var(--hint-color); margin-bottom: 12px;"></div>
+        <div id="shop-container"></div>
     </div>
 
     <div id="admin" class="tab-content">
@@ -376,6 +403,8 @@
             if (tabName === 'roles') { document.getElementById('roles-container').innerHTML = getSkeletonHTML(4); fetchRoles(); }
             if (tabName === 'apps') { document.getElementById('apps-container').innerHTML = getProfileSkeleton(); fetchMyApplications(); }
             if (tabName === 'top') fetchTop(currentTopMode);
+            if (tabName === 'rating') fetchRating();
+            if (tabName === 'shop') fetchShop();
             if (tabName === 'admin') { document.getElementById('admin-container').innerHTML = getSkeletonHTML(3); fetchAdminRequests(); }
             if (tabName === 'admin-stats') fetchAdminStats();
             if (tabName === 'admin-diag') fetchAdminDiag(); 
@@ -518,6 +547,115 @@
             } catch (error) { container.innerHTML = `<p style="color: #e74c3c; text-align: center;">Ошибка</p>`; }
         }
 
+        // ============================================================
+        // 🏆 З3: РЕЙТИНГ И МАГАЗИН
+        // ============================================================
+        function titleHtml(t) {
+            if (!t) return '';
+            const cls = t.css === 'fire' ? 'title-fire' : (t.css ? 'title-' + t.css : '');
+            return ` <span class="${cls}">${t.emoji}</span>`;
+        }
+
+        async function fetchRating() {
+            const container = document.getElementById('rating-container');
+            container.innerHTML = getSkeletonHTML(4);
+            try {
+                const resp = await fetch('/api/rating/top', { headers: getHeaders() });
+                const data = await resp.json();
+                container.innerHTML = '';
+                if (!data.top || data.top.length === 0) {
+                    container.innerHTML = '<p style="color: var(--hint-color); text-align:center;">Пока нет данных.</p>';
+                    return;
+                }
+                const medals = ['🥇', '🥈', '🥉'];
+                data.top.forEach((u, i) => {
+                    const card = document.createElement('div');
+                    card.className = 'shop-card';
+                    card.style.display = 'flex';
+                    card.style.justifyContent = 'space-between';
+                    card.style.alignItems = 'center';
+                    const title = u.purchased_title ? { emoji: u.title_emoji, css: u.title_css } : null;
+                    card.innerHTML = `
+                        <div>
+                            <div>${medals[i] || (i + 1) + '.'} <b>${u.name}</b>${titleHtml(title)}</div>
+                            <div style="color: var(--hint-color); font-size: 12px;">🪙 ${Number(u.coins || 0).toFixed(1)}</div>
+                        </div>
+                        <div style="font-weight: 700;">⭐ ${Number(u.rating || 0).toFixed(1)}</div>
+                    `;
+                    container.appendChild(card);
+                });
+                if (data.my_place) {
+                    const me = document.createElement('p');
+                    me.style.textAlign = 'center';
+                    me.style.marginTop = '10px';
+                    me.innerText = 'Твоё место: ' + data.my_place;
+                    container.appendChild(me);
+                }
+            } catch (e) {
+                container.innerHTML = '<p style="color:#e74c3c; text-align:center;">Ошибка загрузки рейтинга</p>';
+            }
+        }
+
+        async function fetchShop() {
+            const container = document.getElementById('shop-container');
+            const balanceEl = document.getElementById('shop-balance');
+            container.innerHTML = getSkeletonHTML(3);
+            try {
+                const resp = await fetch('/api/shop/titles', { headers: getHeaders() });
+                const data = await resp.json();
+                balanceEl.innerText = '🪙 Твой баланс: ' + Number(data.coins || 0).toFixed(2);
+                container.innerHTML = '';
+                (data.titles || []).forEach(t => {
+                    const card = document.createElement('div');
+                    card.className = 'shop-card';
+                    const cls = t.css === 'fire' ? 'title-fire' : (t.css ? 'title-' + t.css : '');
+                    card.innerHTML = `
+                        <div style="font-size: 18px;"><span class="${cls}">${t.emoji}</span> <b>${t.name}</b></div>
+                        <div style="color: var(--hint-color); font-size: 13px; margin: 4px 0 8px;">${t.desc}</div>
+                    `;
+                    if (t.owned) {
+                        const bought = document.createElement('div');
+                        bought.className = 'shop-bought';
+                        bought.innerText = '✅ Куплено';
+                        card.appendChild(bought);
+                    } else {
+                        const btn = document.createElement('button');
+                        btn.className = 'btn-primary';
+                        btn.innerText = 'Купить — ' + t.price + ' 🪙';
+                        btn.onclick = () => buyTitle(t.key, btn);
+                        card.appendChild(btn);
+                    }
+                    container.appendChild(card);
+                });
+            } catch (e) {
+                container.innerHTML = '<p style="color:#e74c3c; text-align:center;">Ошибка магазина</p>';
+            }
+        }
+
+        async function buyTitle(key, btn) {
+            if (btn) { btn.disabled = true; btn.innerText = 'Покупаю...'; }
+            try {
+                const resp = await fetch('/api/shop/buy', {
+                    method: 'POST',
+                    headers: getHeaders(),
+                    body: JSON.stringify({ title: key })
+                });
+                const data = await resp.json();
+                if (!resp.ok) {
+                    tg.showAlert(data.detail || 'Не удалось купить');
+                } else {
+                    tg.HapticFeedback.notificationOccurred('success');
+                    tg.showAlert('Куплено: ' + data.purchase.name);
+                }
+                fetchShop();
+                fetchProfile();
+            } catch (e) {
+                tg.showAlert('Ошибка сети');
+            } finally {
+                if (btn) { btn.disabled = false; }
+            }
+        }
+
         async function fetchProfile() {
             try {
                 const response = await fetch('/api/profile', { headers: getHeaders() });
@@ -543,6 +681,9 @@
                     container.innerHTML = `
                         <div class="profile-row"><span>Имя:</span> <span>${displayName}</span></div>
                         <div class="profile-row"><span>Твоя роль:</span> <span>${u.role || 'Нет'}</span></div>
+                        <div class="profile-row"><span>⭐ Рейтинг:</span> <span>${Number(u.rating || 0).toFixed(1)}</span></div>
+                        <div class="profile-row"><span>🪙 Монеты:</span> <span>${Number(u.coins || 0).toFixed(1)}</span></div>
+                        ${u.title ? `<div class="profile-row"><span>🎖️ Титул:</span> <span class="${u.title.css === 'fire' ? 'title-fire' : 'title-' + u.title.css}">${u.title.emoji} ${u.title.name}</span></div>` : ''}
                         <div class="profile-row"><span>Рейтинг:</span> <span>⭐ ${u.rating} / 100</span></div>
                         <div class="profile-row"><span>ДР:</span> <span>🎂 ${bday}</span></div>
                         <div class="profile-row"><span>Статус:</span> ${restText}</div>

@@ -43,7 +43,9 @@ def load_users(chat_id: int = None) -> list:
             'apply_sent': bool(info.get('apply_sent', False)),
             'invite_link': info.get('invite_link', None),
             'invite_expire': info.get('invite_expire', None),
-            'rating': int(info.get('rating', 50)),
+            'rating': float(info.get('rating', 50)),
+            'coins': float(info.get('coins', 0.0)),
+            'purchased_title': info.get('purchased_title'),
         })
     return result
 
@@ -70,7 +72,9 @@ def save_users(users: list, chat_id: int = None) -> bool:
             'apply_sent': bool(u.get('apply_sent', False)),
             'invite_link': u.get('invite_link', None),
             'invite_expire': u.get('invite_expire', None),
-            'rating': int(u.get('rating', 50)),
+            'rating': float(u.get('rating', 50)),
+            'coins': float(u.get('coins', 0.0)),
+            'purchased_title': u.get('purchased_title'),
         }
     return parsers.save_users(data, chat_id)
 

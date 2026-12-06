@@ -19,6 +19,7 @@ import json
 import logging
 import os
 import shutil
+import time
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
@@ -39,6 +40,8 @@ logger = logging.getLogger(__name__)
 GLOBAL_USER_FIELDS = {
     'username', 'full_name', 'birthday', 'agreed_to_privacy',
     'notify_norm', 'rating', 'custom_nickname', 'theme', 'avatar_emoji',
+    # 🆕 З3 (02.12.2026): геймификация и экономика
+    'coins', 'purchased_title',
 }
 
 # Поля, которые живут в папке конкретного флуда
@@ -54,10 +57,13 @@ DEFAULT_GLOBAL = {
     'birthday': None,
     'agreed_to_privacy': False,
     'notify_norm': True,
-    'rating': 50,
+    'rating': 50.0,
     'custom_nickname': '',
     'theme': 'default',
     'avatar_emoji': '',
+    # 🆕 З3 (02.12.2026)
+    'coins': 0.0,
+    'purchased_title': None,
 }
 
 DEFAULT_PERSONAL = {
@@ -178,7 +184,9 @@ def load_json(path: str, default: Any = None) -> Any:
 def save_json(path: str, data: Any) -> bool:
     """Атомарная запись JSON с резервной копией."""
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+        parent = os.path.dirname(path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
 
         # Создаём резервную копию (если файл существует)
         if os.path.exists(path):
@@ -193,11 +201,58 @@ def save_json(path: str, data: Any) -> bool:
         with open(tmp_path, 'w', encoding='utf-8') as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
 
-        # Атомарно заменяем
-        os.replace(tmp_path, path)
-        return True
+        # Атомарно заменяем. WinError 5 (файл занят антивирусом/редактором)
+        # ретраим: 5 попыток по 1 секунде. После 5 — CRITICAL + raise.
+        retryable = False
+        last_error = None
+        for attempt in range(1, 6):
+            try:
+                os.replace(tmp_path, path)
+                return True
+            except OSError as e:
+                last_error = e
+                winerror = getattr(e, 'winerror', None)
+                errno = getattr(e, 'errno', None)
+                retryable = (winerror == 5) or (errno in (5, 13))
+                if not retryable:
+                    break
+                if attempt < 5:
+                    logger.warning(
+                        f"⚠️ WinError 5 при записи {path} "
+                        f"(попытка {attempt}/5), повтор через 1 с"
+                    )
+                    time.sleep(1)
+
+        # Сюда дошли: либо не-WinError5, либо все 5 попыток провалились
+        try:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+        except OSError:
+            pass
+
+        if retryable:
+            logger.critical(
+                f"❌ КРИТИЧНО: {path} не записан за 5 попыток (WinError 5): {last_error}"
+            )
+            raise RuntimeError(
+                f"Не удалось записать {path} после 5 попыток (WinError 5): {last_error}"
+            )
+
+        logger.error(f"❌ Ошибка сохранения {path}: {last_error}")
+        return False
+
+    except RuntimeError:
+        # наш собственный CRITICAL-выход — пробрасываем наверх
+        raise
     except Exception as e:
+        # не-OSError (например, json не сериализуется) — старое поведение
         logger.error(f"❌ Ошибка сохранения {path}: {e}")
+        try:
+            tmp_cleanup = path + '.tmp'
+            if os.path.exists(tmp_cleanup):
+                os.remove(tmp_cleanup)
+        except OSError:
+            pass
         return False
 
 
@@ -256,7 +311,8 @@ def save_users(users: Dict[str, dict], chat_id: int = None) -> bool:
     personal_data = {}
     global_updates = {}
 
-    for uid_str, info in users.items():
+    for raw_uid, info in users.items():
+        uid_str = str(raw_uid)
         if not isinstance(info, dict):
             logger.warning(f"⚠️ save_users: запись {uid_str} не словарь — пропущена")
             continue
@@ -286,8 +342,69 @@ def save_users(users: Dict[str, dict], chat_id: int = None) -> bool:
         logger.error("❌ save_users: не удалось записать users_global.json (данные флуда сохранены)")
         return False
 
-    _cache['users'][key] = {uid: _normalize_user(dict(info)) for uid, info in users.items()}
+    _cache['users'][key] = {
+        str(uid): _normalize_user(dict(info)) for uid, info in users.items()
+    }
+    _cache['users'].pop(GLOBAL_USERS_CACHE_KEY, None)
     return True
+
+
+GLOBAL_USERS_CACHE_KEY = '__global__'
+
+
+def load_users_global() -> Dict[str, dict]:
+    """
+    Только глобальные профили (users_global.json), БЕЗ привязки к флуду.
+    Нужно для экономики/рейтинга: rating, coins, purchased_title — глобальные.
+    """
+    key = GLOBAL_USERS_CACHE_KEY
+    if _cache['users'].get(key) is not None:
+        return _cache['users'][key]
+
+    data = load_json(USERS_GLOBAL_FILE, default={})
+    if not isinstance(data, dict):
+        data = {}
+
+    result = {}
+    for uid_str, info in data.items():
+        if not isinstance(info, dict):
+            continue
+        result[str(uid_str)] = _normalize_user(dict(info))
+
+    _cache['users'][key] = result
+    return result
+
+
+def get_user_global(user_id) -> Optional[dict]:
+    """Профиль юзера из users_global.json (без membership-проверки)."""
+    user = load_users_global().get(str(user_id))
+    if user is None:
+        return None
+    return _normalize_user(user)
+
+
+def save_users_global(users: Dict[str, dict]) -> bool:
+    """
+    Полная запись users_global.json (только глобальные поля).
+    Персональные caches флудов сбрасываются, т.к. merge видит global.
+    """
+    payload = {}
+    for raw_uid, info in users.items():
+        if not isinstance(info, dict):
+            continue
+        uid_str = str(raw_uid)
+        glob = {field: info.get(field, DEFAULT_GLOBAL[field]) for field in GLOBAL_USER_FIELDS}
+        for field in set(info.keys()) - GLOBAL_USER_FIELDS - PERSONAL_USER_FIELDS:
+            glob[field] = info[field]
+        payload[uid_str] = glob
+
+    ok = save_json(USERS_GLOBAL_FILE, payload)
+    if ok:
+        _cache['users'] = {}
+        _cache['users'][GLOBAL_USERS_CACHE_KEY] = {
+            uid: _normalize_user(dict(v)) for uid, v in payload.items()
+        }
+    return ok
 
 
 def get_global_profile(user_id) -> Optional[dict]:

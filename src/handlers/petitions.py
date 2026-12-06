@@ -18,6 +18,7 @@ from config import ADMIN_GROUP_ID
 from utils.petitions_utils import (
     TYPE_GOAL, TYPE_SUGGESTION, DEFAULT_TARGET_VOTES,
     create_petition, vote, cancel_petition, list_active, get_petition,
+    send_petition_notification,
 )
 from utils.user_utils import get_user_by_id
 from utils.text_utils import esc
@@ -157,13 +158,7 @@ async def cmd_petition_vote(message: Message):
             f"✅ Голос учтён! 🎯 <b>Петиция #{petition_id} набрала цель!</b>",
             parse_mode="HTML"
         )
-        await _notify_admins(
-            message,
-            f"🎯 <b>Петиция #{petition_id} выполнена!</b>\n\n"
-            f"👤 Автор: {esc(str(petition.get('author_name') or '—'))}\n"
-            f"🗳️ Голосов: {petition.get('current_votes')}/{petition.get('target_votes')}\n\n"
-            f"Текст: {esc(str(petition.get('text') or ''))}"
-        )
+        await send_petition_notification(message.bot, petition, ADMIN_GROUP_ID)
         return
 
     await message.answer(

@@ -49,6 +49,7 @@ def _build_settings_keyboard(settings):
         [InlineKeyboardButton(text=f"🔢 Варнов до бана: {settings.get('warns_to_ban', 3)}", callback_data="settings_warns_to_ban")],
         [InlineKeyboardButton(text=f"{'✅' if settings.get('warn_notify_admin', True) else '❌'} Уведомлять о 3-м варне", callback_data="settings_toggle_warn_notify")],
         [InlineKeyboardButton(text=f"{'✅' if settings.get('checknorm_time_window_enabled', True) else '❌'} Окно чистки", callback_data="settings_toggle_checknorm_window")],
+        [InlineKeyboardButton(text=f"{'✅' if settings.get('ai_moderation_enabled', False) else '❌'} AI-модерация", callback_data="settings_toggle_ai_moderation")],
         [InlineKeyboardButton(text=f"{'✅' if settings.get('require_profile_completeness', True) else '❌'} Проверка профиля", callback_data="settings_toggle_profile_check")],
         [InlineKeyboardButton(text=f"🗣️ Режим TTS: {tts_label}", callback_data="settings_toggle_tts")],
         [InlineKeyboardButton(text=f"🎤 Голос TTS: {tts_voice}", callback_data="settings_toggle_voice")], # 🚀 НОВАЯ КНОПКА
@@ -132,6 +133,13 @@ async def settings_callback(callback: CallbackQuery, state: FSMContext):
         settings['checknorm_time_window_enabled'] = not settings.get('checknorm_time_window_enabled', True)
         save_settings(settings)
         await callback.answer(f"✅ Настройка изменена: Окно чистки — {'вкл' if settings['checknorm_time_window_enabled'] else 'выкл'}")
+        await callback.message.edit_reply_markup(reply_markup=_build_settings_keyboard(settings))
+        return
+    elif action == "toggle_ai_moderation":
+        settings['ai_moderation_enabled'] = not settings.get('ai_moderation_enabled', False)
+        save_settings(settings)
+        state = 'включена' if settings['ai_moderation_enabled'] else 'выключена'
+        await callback.answer(f"✅ Настройка изменена: AI-модерация — {state}")
         await callback.message.edit_reply_markup(reply_markup=_build_settings_keyboard(settings))
         return
     elif action == "toggle_profile_check":

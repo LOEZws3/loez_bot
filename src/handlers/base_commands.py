@@ -926,7 +926,15 @@ def _build_members_keyboard(page: int) -> tuple[str, InlineKeyboardMarkup]:
         else:
             role_short = "Нет роли"
 
-        btn_text = f"{name_part} | {role_short}"[:45]
+        # 🆕 З3: титул рядом с ником в списке участников
+        try:
+            from utils import economy
+            badge = economy.get_title_badge(uid)
+        except Exception:
+            badge = ''
+
+        btn_text = f"{name_part} | {role_short}" + (f" {badge}" if badge else "")
+        btn_text = btn_text[:45]
 
         buttons.append([InlineKeyboardButton(
             text=btn_text,
@@ -1026,6 +1034,16 @@ async def member_view_callback(callback: CallbackQuery):
 
     text += f"⭐ Ранг: {rank_name}\n"
     text += f"🎭 Роль: {esc(role) if role else 'нет'}\n"
+
+    # 🆕 З3: титул
+    try:
+        from utils import economy
+        title_badge = economy.get_title_badge(target_id)
+    except Exception:
+        title_badge = ''
+    if title_badge:
+        text += f"🎖️ Титул: {esc(title_badge)}\n"
+
     text += f"🔄 Смен роли: <b>{changes}</b>\n"
     
     bday_display = birthday if birthday and birthday != "00.00" else "не указан"

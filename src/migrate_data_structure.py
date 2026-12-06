@@ -64,6 +64,7 @@ logger = logging.getLogger('migration')
 GLOBAL_USER_FIELDS = {
     'username', 'full_name', 'birthday', 'agreed_to_privacy',
     'notify_norm', 'rating', 'custom_nickname', 'theme', 'avatar_emoji',
+    'coins', 'purchased_title',
 }
 
 PERSONAL_USER_FIELDS = {
@@ -78,10 +79,12 @@ DEFAULT_GLOBAL = {
     'birthday': None,
     'agreed_to_privacy': False,
     'notify_norm': True,
-    'rating': 50,
+    'rating': 50.0,
     'custom_nickname': '',
     'theme': 'default',
     'avatar_emoji': '',
+    'coins': 0.0,
+    'purchased_title': None,
 }
 
 DEFAULT_PERSONAL = {

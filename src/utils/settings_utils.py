@@ -37,6 +37,8 @@ DEFAULT_SETTINGS = {
     "warns_accumulate": False,
     "warns_to_ban": 3,
     "warn_notify_admin": True,
+    # 🆕 З4 (02.12.2026): AI-модерация (по умолчанию выключена)
+    "ai_moderation_enabled": False,
     "norm_auto_message_enabled": True,
 
     # Окно чистки (БАГ 9, 02.10.2026)

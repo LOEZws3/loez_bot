@@ -1,7 +1,9 @@
 import os
 import json
 import re
+import asyncio
 import logging
+from utils.time_utils import parse_msk, now_msk, days_ago_msk
 import datetime
 import html
 from aiogram import Router, types
@@ -185,6 +187,12 @@ async def _try_parse_warn_command(message: types.Message) -> bool:
 
     if action == 'бан':
         logger.info(f"🚫 Пойман БАН @{target_str} (ID {target_id}) от {user_id}. Причина: {reason}")
+        # 🆕 З3: −50 рейтинга. Выход/кик юзера сюда НЕ попадает — только ручной бан.
+        try:
+            from utils import economy
+            economy.penalize_ban(target_id)
+        except Exception as eco_err:
+            logger.error(f"❌ economy(ban): {eco_err}")
         return True
 
     if action == 'варн':
@@ -195,6 +203,13 @@ async def _try_parse_warn_command(message: types.Message) -> bool:
 
         add_warn(target_id, minutes=minutes, issued_by=user_id,
                  reason=reason or "Нарушение")
+
+        # 🆕 З3: штраф рейтинга за варн (монеты не трогаем)
+        try:
+            from utils import economy
+            economy.penalize_warn(target_id)
+        except Exception as eco_err:
+            logger.error(f"❌ economy(warn): {eco_err}")
         logger.info(f"⚠️ ВАРН @{target_str} (ID {target_id}) на {minutes} мин от {user_id}. Причина: {reason}")
         return True
 
@@ -221,6 +236,13 @@ async def _maybe_notify_norm(bot, user_id: int):
         _notified_norm_users.add(user_id)
         mark_norm_notified(user_id)
 
+        # 🆕 З3: награда за норму
+        try:
+            from utils import economy
+            economy.award_norm(user_id)
+        except Exception as eco_err:
+            logger.error(f"❌ economy(norm): {eco_err}")
+
         try:
             await bot.send_message(
                 user_id,
@@ -236,7 +258,7 @@ async def _maybe_notify_norm(bot, user_id: int):
 
 async def _remind_privacy_policy(message: types.Message, user_id: int):
     """Раз в 12 часов напоминает юзеру, что он не согласился с ПК."""
-    now = datetime.datetime.now()
+    now = now_msk()
     last_sent = _privacy_warn_sent.get(user_id)
 
     if last_sent and (now - last_sent).total_seconds() < 12 * 3600:
@@ -287,7 +309,7 @@ async def _check_profile_completeness(message: types.Message, user_id: int):
         is_new = not user.get('role') or str(user.get('role')) == '0'
         cooldown_hours = 1 if is_new else 12
 
-        now = datetime.datetime.now()
+        now = now_msk()
         last_sent = _last_profile_warn_sent.get(user_id)
         if last_sent and (now - last_sent).total_seconds() < cooldown_hours * 3600:
             return
@@ -352,7 +374,25 @@ async def handle_message(message: types.Message):
         # Считаем сообщения всем, кто зареган
         increment_message_count(user_id)
         increment_daily_count(user_id) # 🆕 СЧИТАЕМ ПО ДНЯМ
+
+        # 🆕 З3: экономика за сообщение + бонусы периода (не ломает обработку)
+        try:
+            from utils import economy
+            economy.award_message(user_id)
+            economy.apply_period_bonuses(user_id)
+        except Exception as eco_err:
+            logger.error(f"❌ economy(message): {eco_err}")
+
         await _maybe_notify_norm(message.bot, user_id)
+
+        # 🆕 З4: AI-модерация — ТОЛЬКО во флуде (GENERAL), ЛС не трогаем
+        if message.chat.id == GENERAL_CHAT_ID:
+            try:
+                from utils.ai_moderation import is_enabled as ai_enabled, moderate_message
+                if ai_enabled():
+                    asyncio.create_task(moderate_message(message.bot, message))
+            except Exception as ai_err:
+                logger.error(f"❌ AI-модерация: {ai_err}")
 
         if user_id in message_counter:
             message_counter[user_id] = 0

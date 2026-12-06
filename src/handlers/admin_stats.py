@@ -16,6 +16,7 @@ from utils.user_utils import load_users
 from utils.norm_utils import get_user_category, get_emoji, get_category_label
 from utils.counters import load_counters
 import logging
+from utils.time_utils import parse_msk, now_msk, days_ago_msk
 from utils.text_utils import esc
 
 logger = logging.getLogger(__name__)
@@ -34,16 +35,12 @@ def _load_leftdata() -> dict:
         return {}
 
 def _parse_iso(s: str):
-    if not s:
-        return None
-    try:
-        return datetime.datetime.fromisoformat(s)
-    except (ValueError, TypeError):
-        return None
+    """Всегда aware, Europe/Moscow (З2)."""
+    return parse_msk(s)
 
 def _count_users_joined_in_period(days: int) -> int:
     data = load_counters()
-    cutoff = datetime.datetime.now() - datetime.timedelta(days=days)
+    cutoff = days_ago_msk(days)
     count = 0
     for uid_str, info in data.items():
         if not isinstance(info, dict):
@@ -55,7 +52,7 @@ def _count_users_joined_in_period(days: int) -> int:
 
 def _count_active_in_period(days: int) -> int:
     data = load_counters()
-    cutoff = datetime.datetime.now() - datetime.timedelta(days=days)
+    cutoff = days_ago_msk(days)
     count = 0
     for uid_str, info in data.items():
         if not isinstance(info, dict):
@@ -67,7 +64,7 @@ def _count_active_in_period(days: int) -> int:
 
 def _count_left_in_period(days: int) -> int:
     data = _load_leftdata()
-    cutoff = datetime.datetime.now() - datetime.timedelta(days=days)
+    cutoff = days_ago_msk(days)
     count = 0
     for uid_str, info in data.items():
         if not isinstance(info, dict):
@@ -281,7 +278,7 @@ async def stats_graph_365_callback(callback: CallbackQuery):
         for week in weeks:
             total_msgs = sum(history[week].values())
             y_values.append(total_msgs)
-            dt = datetime.datetime.strptime(week, "%Y-%m-%d")
+            dt = parse_msk(datetime.datetime.strptime(week, "%Y-%m-%d"))
             labels.append(dt.strftime("%d.%m"))
 
         days_x = np.arange(len(weeks))

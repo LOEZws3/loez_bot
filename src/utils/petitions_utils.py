@@ -197,3 +197,35 @@ def cancel_petition(petition_id: int, user_id: int, chat_id: int = None):
     if not save_petitions(data, chat_id):
         return False, "не удалось сохранить отмену"
     return True, petition
+
+
+# ============================================================
+# 🆕 З5: ПУБЛИЧНЫЙ ХУК УВЕДОМЛЕНИЯ О ЗАВЕРШЕНИИ ПЕТИЦИИ
+# ============================================================
+
+async def send_petition_notification(bot, petition: dict, admin_group_id: int = None) -> bool:
+    """
+    Отправляет уведомление в админ-группу о завершённой петиции.
+    Готовый хук: можно звать из любого места (бот, WebApp, фон).
+    """
+    from config import ADMIN_GROUP_ID as DEFAULT_ADMIN_GROUP
+    import html as _html
+
+    target = admin_group_id or DEFAULT_ADMIN_GROUP
+    if not target:
+        logger.warning("ADMIN_GROUP_ID не задан — уведомление о петиции пропущено")
+        return False
+
+    text = (
+        f"🎯 <b>Петиция #{petition.get('id')} выполнена!</b>\n\n"
+        f"👤 Автор: {_html.escape(str(petition.get('author_name') or '—'))}\n"
+        f"🗳️ Голосов: {petition.get('current_votes')}/{petition.get('target_votes')}\n\n"
+        f"Текст: {_html.escape(str(petition.get('text') or ''))}"
+    )
+    try:
+        await bot.send_message(target, text, parse_mode="HTML")
+        logger.info(f"📩 Уведомление о петиции #{petition.get('id')} отправлено админам")
+        return True
+    except Exception as e:
+        logger.error(f"❌ Не удалось уведомить админов о петиции: {e}")
+        return False

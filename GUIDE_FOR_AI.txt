@@ -427,7 +427,10 @@ PRIORITY_PROXY=http://ЛОГИН:ПАРОЛЬ@IP:ПОРТ
   data/general_flood_info/users_global.json       — профиль: username, full_name,
                                                     birthday, agreed_to_privacy,
                                                     notify_norm, rating, custom_nickname,
-                                                    theme, avatar_emoji
+                                                    theme, avatar_emoji,
+                                                    🆕 coins, purchased_title (З3 02.12.2026:
+                                                    rating float 50.0, coins float 0.0,
+                                                    purchased_title = fire|legend|floodgod|null)
   data/general_flood_info/admins_global.json      — админы рангов 1-2 (админ везде)
   data/general_flood_info/system_settings.json    — настройки бота (норма, TTS, closed_mode)
   data/general_flood_info/aliases.json

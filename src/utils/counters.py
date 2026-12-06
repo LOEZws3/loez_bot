@@ -12,6 +12,7 @@
 import os
 import datetime
 import logging
+from utils.time_utils import parse_msk, now_msk, days_ago_msk
 from zoneinfo import ZoneInfo
 
 from config import get_flood_dir, get_flood_system_dir, resolve_chat_id
@@ -95,6 +96,9 @@ def increment_message_count(user_id: int, chat_id: int = None) -> bool:
     if data[uid_str].get('week_start') != current_week:
         old_joined = data[uid_str].get('joined_at', '')
         old_last_msg = data[uid_str].get('last_message_at', '')
+        # 🆕 З3: маркеры бонусов переживают ролловер недели
+        old_markers = {k: data[uid_str][k] for k in ('bonus_week', 'bonus_month')
+                       if k in data[uid_str]}
         # ⚠️ Поле 'history' больше не пишем: подневная статистика живёт в daily_counts.json.
         # Старые 'history' в файле просто игнорируются и исчезнут сами при ролловере недели.
         data[uid_str] = {'count': 0, 'week_start': current_week}
@@ -102,6 +106,7 @@ def increment_message_count(user_id: int, chat_id: int = None) -> bool:
             data[uid_str]['joined_at'] = old_joined
         if old_last_msg:
             data[uid_str]['last_message_at'] = old_last_msg
+        data[uid_str].update(old_markers)
 
     data[uid_str]['count'] = int(data[uid_str].get('count', 0)) + 1
     data[uid_str]['last_message_at'] = _now_msk().isoformat()
@@ -300,9 +305,9 @@ def is_new_user(user_id: int, days: int = 7, chat_id: int = None) -> bool:
     if not joined:
         return False
     try:
-        joined_dt = datetime.datetime.fromisoformat(joined)
-        if joined_dt.tzinfo is None:
-            joined_dt = joined_dt.replace(tzinfo=MSK_TZ)
+        joined_dt = parse_msk(joined)
+        if joined_dt is None:
+            return False
         return (_now_msk() - joined_dt).days < days
     except (ValueError, TypeError):
         return False
