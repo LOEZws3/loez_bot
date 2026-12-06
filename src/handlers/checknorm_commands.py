@@ -259,11 +259,18 @@ async def cmd_checknorm(message: Message, state: FSMContext = None):
         return
 
     if get_checknorm_time_window_enabled():
-        now_utc = datetime.datetime.now(datetime.UTC)
-        now_msk = now_utc + datetime.timedelta(hours=3)
-        if not (now_msk.hour == 20 or (now_msk.hour == 21 and now_msk.minute == 0)):
+        from utils.settings_utils import get_setting
+        from utils.time_utils import now_msk as _now_msk
+        from datetime import datetime as _dt
+
+        day_ru = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
+        cleanup_day = int(get_setting('cleanup_day', 5)) % 7
+        cleanup_hour = int(get_setting('cleanup_hour', 20)) % 24
+        now = _now_msk()
+        if not (now.weekday() == cleanup_day and now.hour == cleanup_hour):
             await message.answer(
-                "⏰ <b>Чистка доступна только с 20:00 до 21:00 МСК.</b>\n\nПопробуйте позже.",
+                f"⏰ <b>Чистка доступна только в {day_ru[cleanup_day]} "
+                f"с {cleanup_hour:02d}:00 до {(cleanup_hour + 1) % 24:02d}:00 МСК.</b>\n\nПопробуйте позже.",
                 parse_mode="HTML"
             )
             return

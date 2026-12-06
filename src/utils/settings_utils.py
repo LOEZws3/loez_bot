@@ -39,6 +39,11 @@ DEFAULT_SETTINGS = {
     "warn_notify_admin": True,
     # 🆕 З4 (02.12.2026): AI-модерация (по умолчанию выключена)
     "ai_moderation_enabled": False,
+    # 🆕 З3 (06.12.2026): расписание чистки
+    "cleanup_day": 5,          # Пн=0 ... Сб=5
+    "cleanup_hour": 20,        # 20:00 МСК
+    "cleanup_duration_hours": 1,
+    "cleanup_last_notified": None,
     "norm_auto_message_enabled": True,
 
     # Окно чистки (БАГ 9, 02.10.2026)

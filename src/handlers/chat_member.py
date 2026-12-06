@@ -25,6 +25,8 @@ from utils.counters import (
 from utils.warns_utils import add_warn
 from utils.settings_utils import get_messages_norm, get_setting
 from utils.text_utils import esc
+from utils import parsers
+from utils.time_utils import now_msk
 
 logger = logging.getLogger(__name__)
 router = Router()
@@ -382,6 +384,31 @@ async def handle_message(message: types.Message):
             economy.apply_period_bonuses(user_id)
         except Exception as eco_err:
             logger.error(f"❌ economy(message): {eco_err}")
+
+        # 🆕 З3: бэкфилл joined_at для старых юзеров (активность >= 2 дней назад)
+        try:
+            from utils.counters import get_joined_at as _get_joined, set_joined_at as _set_joined
+            from utils.counters import daily_counts_file as _daily_file
+            if not _get_joined(user_id):
+                daily = parsers.load_json(_daily_file(), default={})
+                today = now_msk().date()
+                old_enough = False
+                if isinstance(daily, dict):
+                    for day_key, day_data in daily.items():
+                        if not isinstance(day_data, dict) or str(user_id) not in day_data:
+                            continue
+                        try:
+                            day = datetime.date.fromisoformat(day_key)
+                        except (ValueError, TypeError):
+                            continue
+                        if (today - day).days >= 2:
+                            old_enough = True
+                            break
+                if old_enough:
+                    _set_joined(user_id, (now_msk() - datetime.timedelta(days=14)).isoformat())
+                    logger.info(f"📅 joined_at бэкфилл: {user_id} = now-14d")
+        except Exception as join_err:
+            logger.error(f"❌ joined_at бэкфилл: {join_err}")
 
         await _maybe_notify_norm(message.bot, user_id)
 

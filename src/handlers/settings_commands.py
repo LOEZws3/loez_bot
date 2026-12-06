@@ -18,6 +18,45 @@ from utils.settings_utils import (
 logger = logging.getLogger(__name__)
 router = Router()
 
+
+_DAYS_RU = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
+
+
+def _fmt_hour(hour) -> str:
+    hour = int(hour) % 24
+    suffix = "AM" if hour < 12 else "PM"
+    h12 = hour % 12 or 12
+    return f"{hour:02d}:00 ({h12} {suffix})"
+
+
+def _cleanup_day_keyboard(settings) -> InlineKeyboardMarkup:
+    current = int(settings.get('cleanup_day', 5)) % 7
+    rows, row = [], []
+    for i, name in enumerate(_DAYS_RU):
+        mark = "✅ " if i == current else ""
+        row.append(InlineKeyboardButton(text=f"{mark}{name}", callback_data=f"settings_cleanup_day_set_{i}"))
+        if len(row) == 4:
+            rows.append(row); row = []
+    if row:
+        rows.append(row)
+    rows.append([InlineKeyboardButton(text="🔙 Назад", callback_data=f"settings_cleanup_day_set_{current}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def _cleanup_hour_keyboard(settings) -> InlineKeyboardMarkup:
+    current = int(settings.get('cleanup_hour', 20)) % 24
+    rows, row = [], []
+    for h in range(24):
+        mark = "✅ " if h == current else ""
+        row.append(InlineKeyboardButton(text=f"{mark}{h:02d}", callback_data=f"settings_cleanup_hour_set_{h}"))
+        if len(row) == 6:
+            rows.append(row); row = []
+    if row:
+        rows.append(row)
+    rows.append([InlineKeyboardButton(text="🔙 Назад", callback_data=f"settings_cleanup_hour_set_{current}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
 class WaitingForSetting(StatesGroup):
     value = State()
 
@@ -49,6 +88,8 @@ def _build_settings_keyboard(settings):
         [InlineKeyboardButton(text=f"🔢 Варнов до бана: {settings.get('warns_to_ban', 3)}", callback_data="settings_warns_to_ban")],
         [InlineKeyboardButton(text=f"{'✅' if settings.get('warn_notify_admin', True) else '❌'} Уведомлять о 3-м варне", callback_data="settings_toggle_warn_notify")],
         [InlineKeyboardButton(text=f"{'✅' if settings.get('checknorm_time_window_enabled', True) else '❌'} Окно чистки", callback_data="settings_toggle_checknorm_window")],
+        [InlineKeyboardButton(text=f"🗓 День чистки: {_DAYS_RU[int(settings.get('cleanup_day', 5)) % 7]}", callback_data="settings_cleanup_day")],
+        [InlineKeyboardButton(text=f"🕐 Время чистки: {_fmt_hour(settings.get('cleanup_hour', 20))} (1 ч, фикс)", callback_data="settings_cleanup_hour")],
         [InlineKeyboardButton(text=f"{'✅' if settings.get('ai_moderation_enabled', False) else '❌'} AI-модерация", callback_data="settings_toggle_ai_moderation")],
         [InlineKeyboardButton(text=f"{'✅' if settings.get('require_profile_completeness', True) else '❌'} Проверка профиля", callback_data="settings_toggle_profile_check")],
         [InlineKeyboardButton(text=f"🗣️ Режим TTS: {tts_label}", callback_data="settings_toggle_tts")],
@@ -133,6 +174,28 @@ async def settings_callback(callback: CallbackQuery, state: FSMContext):
         settings['checknorm_time_window_enabled'] = not settings.get('checknorm_time_window_enabled', True)
         save_settings(settings)
         await callback.answer(f"✅ Настройка изменена: Окно чистки — {'вкл' if settings['checknorm_time_window_enabled'] else 'выкл'}")
+        await callback.message.edit_reply_markup(reply_markup=_build_settings_keyboard(settings))
+        return
+    elif action == "cleanup_day":
+        await callback.message.edit_reply_markup(reply_markup=_cleanup_day_keyboard(settings))
+        await callback.answer("Выбери день чистки")
+        return
+    elif action.startswith("cleanup_day_set_"):
+        day = int(action.replace("cleanup_day_set_", "")) % 7
+        settings['cleanup_day'] = day
+        save_settings(settings)
+        await callback.answer(f"✅ День чистки: {_DAYS_RU[day]}")
+        await callback.message.edit_reply_markup(reply_markup=_build_settings_keyboard(settings))
+        return
+    elif action == "cleanup_hour":
+        await callback.message.edit_reply_markup(reply_markup=_cleanup_hour_keyboard(settings))
+        await callback.answer("Выбери час начала (МСК)")
+        return
+    elif action.startswith("cleanup_hour_set_"):
+        hour = int(action.replace("cleanup_hour_set_", "")) % 24
+        settings['cleanup_hour'] = hour
+        save_settings(settings)
+        await callback.answer(f"✅ Время чистки: {_fmt_hour(hour)}")
         await callback.message.edit_reply_markup(reply_markup=_build_settings_keyboard(settings))
         return
     elif action == "toggle_ai_moderation":
