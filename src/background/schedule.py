@@ -10,21 +10,26 @@ logger = logging.getLogger(__name__)
 
 # Расписания повторяют прежние интервалы/времена циклов main.py (МСК)
 SCHEDULES = {
-    'auto_backup': {'interval': 86400},
+    # --- редкие тяжёлые задачи: по расписанию, не по интервалу ---
+    'auto_backup': {'daily': '03:00'},
     'tts_cleanup': {'daily': '04:00'},
-    'stats_collector': {'interval': 60},
-    'network_monitor': {'interval': 10},
-    'check_rests': {'interval': 60},
     'sync_roles': {'daily': '03:33'},
-    'expire_warns': {'interval': 3600},
+
+    # --- мониторинг/сервис (06.12.2026: интервалы увеличены) ---
+    'bot_control': {'interval': 30},          # проверка команд WebApp
+    'network_monitor': {'interval': 300},     # 5 минут
+    'stats_collector': {'interval': 300},     # 5 минут
+    'check_rests': {'interval': 600},         # 10 минут
+    'check_kicked': {'interval': 600},        # 10 минут
+    'expire_warns': {'interval': 3600},       # 1 час
+
+    # --- по расписанию ---
     'norm_reminder': {'weekly': {'day': 5, 'time': '19:00'}},
     'norm_reminder_low': {'weekly': {'day': 4, 'time': '19:00'}},
     'norm_reset': {'weekly': {'day': 5, 'time': '21:00'}},
-    'check_kicked': {'interval': 60},
     'birthday_personal': {'daily': '00:00'},
     'birthday_group': {'daily': '12:00'},
     'cleanup_tick': {'interval': 300},
-    'bot_control': {'interval': 5},
 }
 
 HANDLERS = {

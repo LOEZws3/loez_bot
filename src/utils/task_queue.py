@@ -88,7 +88,14 @@ def compute_next(schedule: Optional[dict], base: Optional[datetime.datetime] = N
     base = base or now_msk()
 
     if "interval" in schedule:
-        return (base + datetime.timedelta(seconds=int(schedule["interval"]))).isoformat(timespec="seconds")
+        try:
+            interval = int(schedule["interval"])
+        except (ValueError, TypeError):
+            return None
+        if interval <= 0:
+            logger.warning(f"⚠️ Некорректный interval={interval}, задача не будет повторяться")
+            return None
+        return (base + datetime.timedelta(seconds=interval)).isoformat(timespec="seconds")
 
     if "daily" in schedule:
         hh, mm = [int(x) for x in str(schedule["daily"]).split(":")]
@@ -116,6 +123,12 @@ def enqueue(task_type: str, payload: Optional[dict] = None, schedule: Optional[d
     """Добавляет задачу. При переполнении выкидывает самые старые."""
     with _lock:
         data = _load()
+        if schedule:
+            # 🆕 анти-дубль: одна периодическая задача на тип
+            for existing in data["items"]:
+                if existing.get("type") == task_type:
+                    logger.debug(f"queue: '{task_type}' уже в очереди — пропуск дубля")
+                    return existing
         data["seq"] = int(data.get("seq", 0)) + 1
         task = {
             "id": data["seq"],
@@ -201,6 +214,28 @@ def bootstrap(bot=None):
     Возвращает список добавленных типов.
     """
     added = []
+
+    # 🆕 чистим дубли, накопленные старым багом (оставляем самый ранний next_run_at)
+    with _lock:
+        data = _load()
+        seen = {}
+        cleaned = []
+        for task in data["items"]:
+            ttype = task.get("type")
+            if ttype in seen and task.get("schedule"):
+                prev = seen[ttype]
+                if (task.get("next_run_at") or "") < (prev.get("next_run_at") or ""):
+                    cleaned = [t for t in cleaned if t.get("id") != prev.get("id")]
+                    cleaned.append(task)
+                    seen[ttype] = task
+                logger.warning(f"⚠️ Очередь: удалён дубль '{ttype}'")
+                continue
+            seen[ttype] = task
+            cleaned.append(task)
+        if len(cleaned) != len(data["items"]):
+            data["items"] = cleaned
+            _save(data)
+
     existing = {t.get("type") for t in _load()["items"]}
     for task_type, schedule in _specs.items():
         if task_type in existing:
@@ -229,9 +264,12 @@ async def process_loop(ctx: Optional[dict] = None, stop_event: Optional[asyncio.
             handler = _handlers.get(task_type)
             if handler is None:
                 logger.warning(f"⚠️ Очередь: нет обработчика для '{task_type}'")
+                # не теряем периодическую цепочку
+                if task.get("schedule"):
+                    enqueue(task_type, task.get("payload"), task.get("schedule"))
                 continue
 
-            logger.info(f"⚙️ Задача #{task.get('id')} [{task_type}]")
+            logger.debug(f"⚙️ Задача #{task.get('id')} [{task_type}]")
             try:
                 await handler(task.get("payload") or {}, ctx)
             except asyncio.CancelledError:
@@ -242,13 +280,12 @@ async def process_loop(ctx: Optional[dict] = None, stop_event: Optional[asyncio.
                 if attempts >= MAX_ATTEMPTS:
                     _fail(task, str(e))
                     logger.error(f"💀 Задача [{task_type}] отправлена в failed после {attempts} попыток")
+                    # после исчерпания попыток периодическую цепочку НЕ плодим
                 else:
+                    # одна задача: retry с сохранением schedule (после успеха она сама перепланируется)
                     retry_at = (now_msk() + datetime.timedelta(seconds=RETRY_DELAY_SECONDS)).isoformat(timespec="seconds")
                     enqueue(task_type, task.get("payload"), task.get("schedule"),
                             next_run_at=retry_at, attempts=attempts)
-                # периодическую задачу всё равно переставляем — цепочка не должна умирать
-                if task.get("schedule"):
-                    enqueue(task_type, task.get("payload"), task.get("schedule"))
                 continue
 
             if task.get("schedule"):
