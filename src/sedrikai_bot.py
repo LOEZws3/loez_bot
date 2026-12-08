@@ -29,7 +29,7 @@ from aiogram.types import (
     Message,
 )
 
-from config import ADMIN_GROUP_ID, DATA_DIR, FORWARD_FILE, OWNER_ID, PRIORITY_PROXY, USE_PROXY
+from config import SUPPORT_GROUP_ID, DATA_DIR, FORWARD_FILE, OWNER_ID, PRIORITY_PROXY, USE_PROXY
 from utils import parsers, tickets_utils
 
 # ======================== ЛОГИРОВАНИЕ ========================
@@ -38,6 +38,12 @@ LOG_PATH = os.path.join(DATA_DIR, 'logs', 'sedrikai_bot.log')
 os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
 
 logger = logging.getLogger('sedrikai_bot')
+
+# 🆕 08.12.2026: состояние группы поддержки (проверяется при старте)
+_support_ready = False
+_support_reason = ''
+_owner_warned = False
+
 logger.setLevel(logging.INFO)
 logger.propagate = False
 if not any(isinstance(h, logging.FileHandler) and getattr(h, 'baseFilename', '') == os.path.abspath(LOG_PATH)
@@ -119,10 +125,10 @@ async def _is_admin(bot: Bot, user_id: int) -> bool:
         return False
     if OWNER_ID and int(user_id) == int(OWNER_ID):
         return True
-    if not ADMIN_GROUP_ID:
+    if not SUPPORT_GROUP_ID:
         return False
     try:
-        member = await bot.get_chat_member(ADMIN_GROUP_ID, user_id)
+        member = await bot.get_chat_member(SUPPORT_GROUP_ID, user_id)
         return getattr(member, 'status', None) in ADMIN_STATUSES
     except Exception as e:
         logger.warning(f"⚠️ Не удалось проверить админа {user_id}: {e}")
@@ -138,7 +144,8 @@ async def _safe_send(bot: Bot, chat_id, text: str, reply_markup=None):
             chat_id, text, parse_mode='HTML', reply_markup=reply_markup
         )
     except Exception as e:
-        logger.error(f"❌ Не удалось отправить сообщение в {chat_id}: {e}")
+        # 🆕 08.12.2026: полный traceback — без него причина падения терялась
+        logger.exception(f"❌ Не удалось отправить сообщение в {chat_id}: {e}")
         return None
 
 
@@ -265,10 +272,10 @@ async def _send_ticket_menu(message: Message, page: int, edit: bool = False):
 
 
 async def _notify_admin_group(bot: Bot, text: str, reply_markup=None):
-    if not ADMIN_GROUP_ID:
-        logger.warning("⚠️ ADMIN_GROUP_ID не задан — уведомление пропущено")
+    if not SUPPORT_GROUP_ID:
+        logger.warning("⚠️ SUPPORT_GROUP_ID не задан — уведомление пропущено")
         return None
-    return await _safe_send(bot, ADMIN_GROUP_ID, text, reply_markup)
+    return await _safe_send(bot, SUPPORT_GROUP_ID, text, reply_markup)
 
 
 async def _notify_new_ticket(bot: Bot, ticket: dict):
@@ -416,7 +423,7 @@ def _build_user_router() -> Router:
 
 def _build_admin_router() -> Router:
     router = Router(name='sedrikai_admin')
-    router.message.filter(F.chat.id == ADMIN_GROUP_ID)
+    router.message.filter(F.chat.id == SUPPORT_GROUP_ID)
 
     @router.message(Command('question'))
     async def cmd_question_admin(message: Message):
@@ -581,8 +588,13 @@ async def _forward_to_admins(message: Message):
     if not user or user.is_bot:
         return
 
-    if not ADMIN_GROUP_ID:
-        logger.warning("⚠️ ADMIN_GROUP_ID не задан — пересылка недоступна")
+    if not SUPPORT_GROUP_ID:
+        logger.warning("⚠️ SUPPORT_GROUP_ID не задан — пересылка недоступна")
+        await message.answer("⚠️ Поддержка временно недоступна. Попробуй позже.")
+        return
+
+    if not _support_ready:
+        logger.warning(f"⚠️ Поддержка недоступна: {_support_reason or 'группа не проверена'}")
         await message.answer("⚠️ Поддержка временно недоступна. Попробуй позже.")
         return
 
@@ -610,7 +622,7 @@ async def _forward_to_admins(message: Message):
         ]]
     )
 
-    sent = await _safe_send(message.bot, ADMIN_GROUP_ID, admin_text, keyboard)
+    sent = await _safe_send(message.bot, SUPPORT_GROUP_ID, admin_text, keyboard)
     if sent is None:
         await message.answer("❌ Не удалось передать сообщение. Попробуй позже.")
         return
@@ -628,7 +640,7 @@ async def _dispatch_callback(callback: CallbackQuery, state: FSMContext, data: s
 
     chat_id = message.chat.id
     is_private = message.chat.type == 'private'
-    is_admin_group = bool(ADMIN_GROUP_ID) and chat_id == ADMIN_GROUP_ID
+    is_admin_group = bool(SUPPORT_GROUP_ID) and chat_id == SUPPORT_GROUP_ID
 
     # ---------- кнопки приветствия ----------
     if data == 'support_start':
@@ -919,6 +931,69 @@ async def _on_error(event: ErrorEvent):
         pass
 
 
+async def _check_support_group(bot) -> bool:
+    """Самопроверка группы поддержки при старте (08.12.2026)."""
+    global _support_ready, _support_reason, _owner_warned
+    _support_ready = False
+    _support_reason = ''
+
+    if not SUPPORT_GROUP_ID:
+        _support_reason = 'SUPPORT_GROUP_ID не задан'
+        logger.warning(f"⚠️ {_support_reason}")
+        await _warn_owner_once(bot, _support_reason)
+        return False
+
+    if SUPPORT_GROUP_ID > 0 or not str(SUPPORT_GROUP_ID).startswith('-100'):
+        _support_reason = f'неверный формат SUPPORT_GROUP_ID={SUPPORT_GROUP_ID} (нужен -100...)'
+        logger.warning(f"⚠️ {_support_reason}")
+        await _warn_owner_once(bot, _support_reason)
+        return False
+
+    try:
+        chat = await bot.get_chat(SUPPORT_GROUP_ID)
+        logger.info(f"✅ Группа поддержки: {chat.title or chat.id}")
+    except Exception as e:
+        _support_reason = f'бот не в группе поддержки / группа не найдена: {type(e).__name__}: {e}'
+        logger.exception(f"❌ {_support_reason}")
+        await _warn_owner_once(bot, _support_reason)
+        return False
+
+    try:
+        member = await bot.get_chat_member(SUPPORT_GROUP_ID, bot.id)
+        status = getattr(member, 'status', 'unknown')
+        can_send = getattr(member, 'can_send_messages', True)
+        if status not in ('administrator', 'creator', 'member') or can_send is False:
+            _support_reason = f'нет прав писать в группе (status={status}, can_send={can_send})'
+            logger.warning(f"⚠️ {_support_reason}")
+            await _warn_owner_once(bot, _support_reason)
+            return False
+    except Exception as e:
+        _support_reason = f'не удалось проверить права бота: {type(e).__name__}: {e}'
+        logger.exception(f"❌ {_support_reason}")
+        await _warn_owner_once(bot, _support_reason)
+        return False
+
+    _support_ready = True
+    logger.info("✅ Поддержка готова: бот в группе и может писать")
+    return True
+
+
+async def _warn_owner_once(bot, reason: str):
+    """Одно ЛС владельцу за запуск, без спама."""
+    global _owner_warned
+    if _owner_warned or not OWNER_ID or bot is None:
+        return
+    _owner_warned = True
+    try:
+        await bot.send_message(
+            OWNER_ID,
+            f"⚠️ <b>SedrikAI: поддержка не работает</b>\n\n{_esc(reason)}\n\n"
+            f"Добавь бота в группу поддержки (SUPPORT_GROUP_ID) и дай права писать.",
+            parse_mode='HTML',
+        )
+    except Exception as e:
+        logger.error(f"❌ Не удалось предупредить владельца: {e}")
+
 def _create_bot(token: str) -> Bot:
     if USE_PROXY and PRIORITY_PROXY:
         logger.info("🌐 SedrikAI: подключение через прокси")
@@ -954,6 +1029,8 @@ async def run_sedrikai_bot():
         bot = None
         try:
             bot = _create_bot(token)
+            # 🆕 08.12.2026: проверяем группу поддержки и права до polling
+            await _check_support_group(bot)
             dp = create_dispatcher()
             await dp.start_polling(bot, skip_updates=False)
             logger.warning("⚠️ SedrikAI polling завершился, перезапуск через 10 с")

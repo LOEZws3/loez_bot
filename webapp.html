@@ -293,7 +293,7 @@
         </div>
         <div class="profile-card" style="margin-top: 4px;">
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-                <div class="section-title" style="margin-bottom: 0;">📈 Активность (диаг)</div>
+                <div class="section-title" style="margin-bottom: 0;">📈 Uptime / Bugtime / Downtime</div>
                 <div class="chart-toggle">
                     <button class="active" onclick="switchDiagChart('day', this)">День</button>
                     <button onclick="switchDiagChart('week', this)">Неделя</button>
@@ -602,8 +602,8 @@
                     const card = document.createElement('div');
                     card.className = placeClass;
                     
-                    let displayName = u.name;
-                    if (u.username) displayName += ` (@${u.username})`;
+                    let displayName = u.masked ? '🔒 Участник' : u.name;
+                    if (!u.masked && u.username) displayName += ` (@${u.username})`;
 
                     card.innerHTML = `
                         <div class="top-place">${placeEmoji}</div>
@@ -645,8 +645,8 @@
                     const title = u.purchased_title ? { emoji: u.title_emoji, css: u.title_css } : null;
                     card.innerHTML = `
                         <div>
-                            <div>${medals[i] || (i + 1) + '.'} <b>${u.name}</b>${titleHtml(title)}</div>
-                            <div style="color: var(--hint-color); font-size: 12px;">🪙 ${Number(u.coins || 0).toFixed(1)}</div>
+                            <div>${medals[i] || (i + 1) + '.'} <b>${u.masked ? '🔒 Участник' : u.name}</b>${titleHtml(title)}</div>
+                            <div style="color: var(--hint-color); font-size: 12px;">${u.masked ? '🔒 данные скрыты' : '🪙 ' + Number(u.coins || 0).toFixed(1)}</div>
                         </div>
                         <div style="font-weight: 700;">⭐ ${Number(u.rating || 0).toFixed(1)}</div>
                     `;
@@ -739,6 +739,12 @@
                     if (consoleBtn) consoleBtn.style.display = 'block';
                 }
                 const container = document.getElementById('profile-data');
+                if (!data.registered) {
+                    const warn = document.createElement('div');
+                    warn.style.cssText = 'background: rgba(234,179,8,.15); border: 1px solid rgba(234,179,8,.4); color: #eab308; border-radius: 12px; padding: 10px; margin-bottom: 10px; font-size: 13px;';
+                    warn.innerText = '🔒 Участники и их данные скрыты. Пройди /apply, чтобы видеть участников.';
+                    document.getElementById('profile-data').appendChild(warn);
+                }
                 if (data.status === 'ok') {
                     const u = data.user;
                     userProfile = u;
@@ -947,39 +953,71 @@
 
         async function fetchDiagChart(period) {
             try {
-                const resp = await fetch(`/api/admin/diag/chart?period=${period || 'day'}`, { headers: getHeaders() });
+                const resp = await fetch(`/api/admin/diag/uptime_chart?period=${period || 'day'}`, { headers: getHeaders() });
                 const data = await resp.json();
                 if (data.status !== 'ok') return;
-                const btnColor = getComputedStyle(document.body).getPropertyValue('--button-color').trim();
+                const series = data.series || {};
                 const ctx = document.getElementById('diagBarChart').getContext('2d');
                 if (diagBarChart) diagBarChart.destroy();
-                diagBarChart = new Chart(ctx, { type: 'bar', data: { labels: data.labels, datasets: [{ label: 'Сообщений', data: data.counts, backgroundColor: btnColor, borderRadius: 6, maxBarThickness: 34 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, grid: { color: 'rgba(128,128,128,0.1)' }, ticks: { color: '#888', precision: 0 } }, x: { grid: { display: false }, ticks: { color: '#888' } } } } });
+                diagBarChart = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: data.labels || [],
+                        datasets: [
+                            { label: 'Uptime', data: series.uptime || [], backgroundColor: '#2ecc71', borderRadius: 5, maxBarThickness: 22 },
+                            { label: 'Bugtime', data: series.bugtime || [], backgroundColor: '#eab308', borderRadius: 5, maxBarThickness: 22 },
+                            { label: 'Downtime', data: series.downtime || [], backgroundColor: '#e74c3c', borderRadius: 5, maxBarThickness: 22 }
+                        ]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        plugins: { legend: { labels: { color: '#888', font: { size: 10 } } } },
+                        scales: {
+                            y: { beginAtZero: true, stacked: false, grid: { color: 'rgba(128,128,128,0.1)' }, ticks: { color: '#888', precision: 0 } },
+                            x: { stacked: false, grid: { display: false }, ticks: { color: '#888' } }
+                        }
+                    }
+                });
             } catch (e) { console.error('diag chart', e); }
         }
 
         async function diagAction(name) {
             const labels = { restart_api: '🔄 API', restart_bot: '🔄 Бот', shutdown: '🛑 Стоп', backup: '📦 Бэкап', clear_cache: '🧹 Кэш', fix_integrity: '🛠 Починить', selfcheck: '🔍 Self-Check' };
+            const show = (text) => { try { tg.showAlert(text); } catch (e) { alert(text); } };
             try {
                 const resp = await fetch('/api/admin/diag/action', { method: 'POST', headers: getHeaders(), body: JSON.stringify({ action: name }) });
                 const data = await resp.json().catch(() => ({}));
-                if (!resp.ok) { tg.showAlert('❌ ' + (data.detail || 'Ошибка')); return; }
-                tg.HapticFeedback.notificationOccurred('success');
-                if (name === 'selfcheck') {
-                    const report = (data.report || 'Пусто').replace(/<[^>]+>/g, '');
-                    const box = document.getElementById('selfcheck-report');
-                    if (box) { box.style.display = 'block'; box.innerText = report; }
-                    tg.showAlert('🔍 ' + report.slice(0, 400));
-                } else if (name === 'backup') {
-                    tg.showAlert('📦 Бэкап: ' + (data.file || 'готово'));
-                } else if (name === 'fix_integrity') {
-                    tg.showAlert('🛠 Исправлено связей: ' + (data.fixed ?? 0));
-                } else if (name === 'restart_bot' || name === 'shutdown') {
-                    tg.showAlert('✅ Команда отправлена боту: ' + (labels[name] || name));
-                } else {
-                    tg.showAlert('✅ ' + (labels[name] || name) + ' — ок');
+                if (!resp.ok) { show('❌ ' + (data.detail || 'Ошибка')); return; }
+
+                // restart_api исполняется сразу в API
+                if (data.status === 'ok' && data.action === 'restart_api') {
+                    show('🌐 API перезапускается...');
+                    return;
                 }
-                fetchAdminDiag();
-            } catch (e) { tg.showAlert('❌ Ошибка сети'); }
+
+                const id = data.id;
+                if (!id) { show('❌ Команда не поставлена: ' + (data.detail || data.status || '?')); return; }
+
+                let waited = 0;
+                while (waited < 15000) {
+                    await new Promise(r => setTimeout(r, 1500));
+                    waited += 1500;
+                    try {
+                        const st = await fetch(`/api/admin/diag/action/status?id=${encodeURIComponent(id)}`, { headers: getHeaders() }).then(r => r.json());
+                        if (st.status === 'ok' || st.status === 'error') {
+                            const report = st.report || st.message || '';
+                            if (name === 'selfcheck' && report) {
+                                const box = document.getElementById('selfcheck-report');
+                                if (box) { box.style.display = 'block'; box.innerText = String(report).replace(/<[^>]+>/g, ''); }
+                            }
+                            show((st.status === 'ok' ? '✅ ' : '❌ ') + (labels[name] || name) + ': ' + String(report).slice(0, 350));
+                            fetchAdminDiag();
+                            return;
+                        }
+                    } catch (e) { /* сеть моргнула — продолжаем опрос */ }
+                }
+                show('⏳ Бот не отвечает — команда в ожидании');
+            } catch (e) { show('❌ Ошибка сети'); }
         }
 
         async function fetchMyApplications() {

@@ -185,7 +185,7 @@ def load_json(path: str, default: Any = None) -> Any:
     return data
 
 
-def save_json(path: str, data: Any) -> bool:
+def save_json(path: str, data: Any, retry_delay: float = 1.0) -> bool:
     """Атомарная запись JSON с резервной копией."""
     try:
         parent = os.path.dirname(path)
@@ -225,7 +225,7 @@ def save_json(path: str, data: Any) -> bool:
                         f"⚠️ WinError 5 при записи {path} "
                         f"(попытка {attempt}/5), повтор через 1 с"
                     )
-                    time.sleep(1)
+                    time.sleep(retry_delay)
 
         # Сюда дошли: либо не-WinError5, либо все 5 попыток провалились
         try:

@@ -16,7 +16,6 @@ SCHEDULES = {
     'sync_roles': {'daily': '03:33'},
 
     # --- мониторинг/сервис (06.12.2026: интервалы увеличены) ---
-    'bot_control': {'interval': 30},          # проверка команд WebApp
     'network_monitor': {'interval': 300},     # 5 минут
     'stats_collector': {'interval': 300},     # 5 минут
     'check_rests': {'interval': 600},         # 10 минут
@@ -47,7 +46,6 @@ HANDLERS = {
     'birthday_personal': jobs.birthday_personal,
     'birthday_group': jobs.birthday_group,
     'cleanup_tick': jobs.cleanup_tick,
-    'bot_control': jobs.bot_control,
 }
 
 

@@ -62,7 +62,8 @@ def _load() -> dict:
 
 
 def _save(data: dict) -> bool:
-    return parsers.save_json(QUEUE_FILE, data)
+    # 🆕 retry-делей 0.1 c вместо 1 c (конкуренция за файл)
+    return parsers.save_json(QUEUE_FILE, data, retry_delay=0.1)
 
 
 def size() -> int:
@@ -236,6 +237,17 @@ def bootstrap(bot=None):
             data["items"] = cleaned
             _save(data)
 
+    # 🆕 08.12.2026: чистим задачи от старых версий (типов, которых больше нет)
+    with _lock:
+        data = _load()
+        known = set(_handlers.keys()) | set(_specs.keys())
+        pruned = [t for t in data["items"] if t.get("type") in known]
+        if len(pruned) != len(data["items"]):
+            removed = len(data["items"]) - len(pruned)
+            data["items"] = pruned
+            _save(data)
+            logger.debug(f"🧹 Очередь: удалено задач неизвестных типов: {removed}")
+
     existing = {t.get("type") for t in _load()["items"]}
     for task_type, schedule in _specs.items():
         if task_type in existing:
@@ -263,10 +275,8 @@ async def process_loop(ctx: Optional[dict] = None, stop_event: Optional[asyncio.
             task_type = task.get("type")
             handler = _handlers.get(task_type)
             if handler is None:
-                logger.warning(f"⚠️ Очередь: нет обработчика для '{task_type}'")
-                # не теряем периодическую цепочку
-                if task.get("schedule"):
-                    enqueue(task_type, task.get("payload"), task.get("schedule"))
+                # 🆕 08.12.2026: старый мусор в очереди (например bot_control) просто выкидываем
+                logger.debug(f"🧹 Очередь: нет обработчика для '{task_type}' — задача удалена")
                 continue
 
             logger.debug(f"⚙️ Задача #{task.get('id')} [{task_type}]")
@@ -283,6 +293,7 @@ async def process_loop(ctx: Optional[dict] = None, stop_event: Optional[asyncio.
                     # после исчерпания попыток периодическую цепочку НЕ плодим
                 else:
                     # одна задача: retry с сохранением schedule (после успеха она сама перепланируется)
+                    await asyncio.sleep(0.1)  # 🆕 дать ОС отпустить файловые дескрипторы
                     retry_at = (now_msk() + datetime.timedelta(seconds=RETRY_DELAY_SECONDS)).isoformat(timespec="seconds")
                     enqueue(task_type, task.get("payload"), task.get("schedule"),
                             next_run_at=retry_at, attempts=attempts)
@@ -299,4 +310,10 @@ async def process_loop(ctx: Optional[dict] = None, stop_event: Optional[asyncio.
 
 def start_worker(bot=None) -> asyncio.Task:
     bootstrap(bot)
+    # 🆕 08.12.2026: отдельный лёгкий watcher команд WebApp (не в общей очереди)
+    try:
+        from utils.bot_command_watcher import start_watcher
+        start_watcher(bot)
+    except Exception as e:
+        logger.error(f"❌ Не удалось запустить watcher команд: {e}")
     return asyncio.create_task(process_loop({"bot": bot}), name="task_queue_worker")

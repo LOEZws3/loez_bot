@@ -998,7 +998,14 @@ async def cmd_members(message: Message):
 
     is_admin_user = is_admin(user_id)
     if not is_admin_user:
-        await message.answer(f"👥 Всего участников: {len(users)}")
+        hint = ""
+        try:
+            from utils import privacy
+            if not privacy.is_registered(user_id):
+                hint = "\n\n🔒 Личные данные участников скрыты. Пройди /apply, чтобы видеть список."
+        except Exception:
+            pass
+        await message.answer(f"👥 Всего участников: {len(users)}{hint}")
         return
 
     text, keyboard = _build_members_keyboard(0)
@@ -1133,6 +1140,13 @@ async def cmd_roles(message: Message):
             
         await message.answer(text, parse_mode="HTML")
         return
+
+    try:
+        from utils import privacy
+        if not privacy.is_registered(user_id):
+            await message.answer("🔒 Владельцы ролей скрыты. Пройди /apply, чтобы видеть больше.")
+    except Exception:
+        pass
 
     buttons = []
     for season in sorted(seasons):
