@@ -198,7 +198,7 @@ def save_json(path: str, data: Any, retry_delay: float = 1.0) -> bool:
             try:
                 shutil.copy2(path, backup_path)
             except Exception as e:
-                logger.warning(f"⚠️ Не удалось создать бэкап {path}: {e}")
+                logger.debug(f"Не удалось создать бэкап {path}: {e}")
 
         # Пишем во временный файл
         tmp_path = path + '.tmp'
@@ -221,9 +221,10 @@ def save_json(path: str, data: Any, retry_delay: float = 1.0) -> bool:
                 if not retryable:
                     break
                 if attempt < 5:
-                    logger.warning(
-                        f"⚠️ WinError 5 при записи {path} "
-                        f"(попытка {attempt}/5), повтор через 1 с"
+                    # 🆕 11.12.2026: промежуточные попытки — DEBUG, чтобы не спамить
+                    logger.debug(
+                        f"WinError 5 при записи {path} "
+                        f"(попытка {attempt}/5), повтор через {retry_delay} с"
                     )
                     time.sleep(retry_delay)
 

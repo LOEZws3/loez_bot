@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#17212b">
+<title>Настройки флуда</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: #0e1621;
+    --card: #17212b;
+    --card2: #1e2c3a;
+    --text: #e9eef4;
+    --muted: #8696a8;
+    --accent: #3d8bd3;
+    --accent2: #4aa3e8;
+    --danger: #e05b5b;
+    --ok: #4cc38a;
+    --border: #263545;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.45;
+    padding: 12px 12px calc(88px + env(safe-area-inset-bottom));
+    min-height: 100vh;
+    background: var(--bg);
+  }
+  header { padding: 4px 4px 12px; }
+  h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
+  .chat-id { color: var(--muted); font-size: 12px; word-break: break-all; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 10px;
+  }
+  .card h2 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: var(--muted);
+    margin: 0 0 10px;
+    font-weight: 600;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 0;
+    border-bottom: 1px solid rgba(255,255,255,.05);
+  }
+  .row:last-child { border-bottom: none; }
+  .row label { color: var(--text); flex: 1; }
+  .row .hint { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+  input[type="number"], input[type="date"], select {
+    background: var(--card2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-size: 15px;
+    width: 116px;
+    min-height: 40px;
+    outline: none;
+  }
+  select { width: 132px; }
+  input:focus, select:focus { border-color: var(--accent); }
+
+  /* switch */
+  .switch { position: relative; width: 48px; height: 28px; flex: 0 0 auto; }
+  .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .slider {
+    position: absolute; inset: 0; cursor: pointer;
+    background: #2b3b4c; border-radius: 999px; transition: .18s;
+  }
+  .slider::before {
+    content: ""; position: absolute; width: 22px; height: 22px;
+    left: 3px; top: 3px; background: #cfd8e3; border-radius: 50%; transition: .18s;
+  }
+  .switch input:checked + .slider { background: var(--accent); }
+  .switch input:checked + .slider::before { transform: translateX(20px); background: #fff; }
+
+  .banner {
+    border-radius: 12px; padding: 11px 13px; margin-bottom: 10px;
+    font-size: 14px; display: none;
+  }
+  .banner.show { display: block; }
+  .banner.ok { background: rgba(76,195,138,.14); color: var(--ok); border: 1px solid rgba(76,195,138,.35); }
+  .banner.err { background: rgba(224,91,91,.14); color: var(--danger); border: 1px solid rgba(224,91,91,.35); }
+  .banner.info { background: rgba(61,139,211,.14); color: var(--accent2); border: 1px solid rgba(61,139,211,.35); }
+
+  .footer {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, var(--bg) 70%, rgba(14,22,33,0));
+  }
+  button.save {
+    width: 100%;
+    border: none;
+    border-radius: 12px;
+    padding: 14px 16px;
+    font-size: 16px;
+    font-weight: 600;
+    color: #fff;
+    background: var(--accent);
+    min-height: 50px;
+  }
+  button.save:disabled { opacity: .55; }
+  button.save:not(:disabled):active { background: var(--accent2); }
+
+  .loading { text-align: center; color: var(--muted); padding: 28px 0; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>⚙️ Настройки флуда</h1>
+    <div class="chat-id" id="chatIdLabel">chat_id: —</div>
+  </header>
+
+  <div id="banner" class="banner"></div>
+
+  <div id="form" class="hidden">
+    <div class="card">
+      <h2>🗓 Чистка</h2>
+      <div class="row">
+        <label for="cleanup_day">День недели</label>
+        <select id="cleanup_day">
+          <option value="0">Понедельник</option>
+          <option value="1">Вторник</option>
+          <option value="2">Среда</option>
+          <option value="3">Четверг</option>
+          <option value="4">Пятница</option>
+          <option value="5">Суббота</option>
+          <option value="6">Воскресенье</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="cleanup_hour">Час (МСК)</label>
+        <input id="cleanup_hour" type="number" min="0" max="23" step="1" inputmode="numeric">
+      </div>
+      <div class="row">
+        <label for="flood_created_at">Дата создания флуда</label>
+        <input id="flood_created_at" type="date">
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>💬 Нормы сообщений</h2>
+      <div class="row">
+        <label for="messages_norm">Норма за неделю<span class="hint">сколько нужно написать</span></label>
+        <input id="messages_norm" type="number" min="0" max="100000" step="1" inputmode="numeric">
+      </div>
+      <div class="row">
+        <label for="messages_norm_low">Минималка<span class="hint">нижний порог</span></label>
+        <input id="messages_norm_low" type="number" min="0" max="100000" step="1" inputmode="numeric">
+      </div>
+      <div class="row">
+        <label for="norm_auto_message_enabled">Авто-сообщение о норме</label>
+        <span class="switch">
+          <input id="norm_auto_message_enabled" type="checkbox">
+          <span class="slider"></span>
+        </span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>🤖 Модерация</h2>
+      <div class="row">
+        <label for="ai_moderation_enabled">AI-модерация</label>
+        <span class="switch">
+          <input id="ai_moderation_enabled" type="checkbox">
+          <span class="slider"></span>
+        </span>
+      </div>
+      <div class="row">
+        <label for="cheats_enabled">Читы<span class="hint">разрешить читерские фишки</span></label>
+        <span class="switch">
+          <input id="cheats_enabled" type="checkbox">
+          <span class="slider"></span>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div id="loading" class="loading">Загружаю настройки…</div>
+
+  <div class="footer hidden" id="footer">
+    <button class="save" id="saveBtn" type="button">💾 Сохранить</button>
+  </div>
+
+<script>
+(function () {
+  'use strict';
+
+  var tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
+  var initData = '';
+  var chatId = null;
+  var settings = {};
+  var fields = {
+    number: ['cleanup_hour', 'messages_norm', 'messages_norm_low'],
+    boolean: ['ai_moderation_enabled', 'cheats_enabled', 'norm_auto_message_enabled'],
+    text: ['cleanup_day', 'flood_created_at']
+  };
+
+  var bannerEl = document.getElementById('banner');
+  var formEl = document.getElementById('form');
+  var loadingEl = document.getElementById('loading');
+  var footerEl = document.getElementById('footer');
+  var saveBtn = document.getElementById('saveBtn');
+
+  function showBanner(text, kind) {
+    bannerEl.textContent = text;
+    bannerEl.className = 'banner show ' + (kind || 'info');
+  }
+
+  function hideBanner() {
+    bannerEl.className = 'banner';
+    bannerEl.textContent = '';
+  }
+
+  function initTelegram() {
+    if (!tg) return;
+    try { tg.ready(); } catch (e) {}
+    try { tg.expand(); } catch (e) {}
+    try { tg.setHeaderColor('#17212b'); } catch (e) {}
+    try { tg.setBackgroundColor('#0e1621'); } catch (e) {}
+  }
+
+  function parseChatId(raw) {
+    if (!raw) return null;
+    var value = String(raw).trim();
+    if (!/^-?\d+$/.test(value)) return null;
+    var num = Number(value);
+    if (!Number.isSafeInteger(num) || num >= 0) return null;
+    return num;
+  }
+
+  function resolveChatId() {
+    var params = new URLSearchParams(window.location.search);
+    var fromQuery = parseChatId(params.get('chat_id'));
+    if (fromQuery) return fromQuery;
+
+    if (tg && tg.initDataUnsafe) {
+      var startParam = tg.initDataUnsafe.start_param;
+      if (startParam && startParam.indexOf('chat_') === 0) {
+        return parseChatId(startParam.slice(5));
+      }
+    }
+    return null;
+  }
+
+  function authHeaders() {
+    var headers = { 'Content-Type': 'application/json' };
+    if (initData) headers['X-Telegram-Init-Data'] = initData;
+    return headers;
+  }
+
+  function httpError(status) {
+    if (status === 401) return 'Нет доступа: открой страницу из Telegram.';
+    if (status === 403) return 'Только владелец чата может менять настройки.';
+    if (status === 400) return 'Кривой запрос: проверь chat_id.';
+    return 'Ошибка сервера (' + status + '). Попробуй позже.';
+  }
+
+  function setValue(id, value) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    if (el.type === 'checkbox') {
+      el.checked = Boolean(value);
+    } else if (el.type === 'date') {
+      el.value = value ? String(value).slice(0, 10) : '';
+    } else {
+      el.value = (value === null || value === undefined) ? '' : String(value);
+    }
+  }
+
+  function render(next) {
+    settings = next || {};
+    Object.keys(fields).forEach(function (kind) {
+      fields[kind].forEach(function (id) {
+        if (Object.prototype.hasOwnProperty.call(settings, id)) {
+          setValue(id, settings[id]);
+        }
+      });
+    });
+  }
+
+  function collect() {
+    var payload = {};
+    fields.number.forEach(function (id) {
+      var el = document.getElementById(id);
+      var num = parseInt(el.value, 10);
+      if (!Number.isNaN(num)) payload[id] = num;
+    });
+    fields.boolean.forEach(function (id) {
+      payload[id] = document.getElementById(id).checked;
+    });
+    var day = parseInt(document.getElementById('cleanup_day').value, 10);
+    if (!Number.isNaN(day)) payload.cleanup_day = day;
+
+    var dateEl = document.getElementById('flood_created_at');
+    if (dateEl.value) payload.flood_created_at = dateEl.value;
+    return payload;
+  }
+
+  async function loadSettings() {
+    var url = '/api/manager/get_settings?chat_id=' + encodeURIComponent(chatId);
+    if (!initData) {
+      showBanner('Нет initData — открой страницу через кнопку в боте.', 'err');
+    }
+    var resp = await fetch(url, { method: 'GET', headers: authHeaders() });
+    if (!resp.ok) throw new Error(httpError(resp.status));
+    var data = await resp.json();
+    var body = (data && data.settings) ? data.settings : (data || {});
+    render(body);
+    if (data && data.chat_title) {
+      document.getElementById('chatIdLabel').textContent =
+        data.chat_title + ' · ' + chatId;
+    }
+  }
+
+  async function save() {
+    hideBanner();
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Сохраняю…';
+    try {
+      var resp = await fetch('/api/manager/update_settings', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ chat_id: chatId, settings: collect() })
+      });
+      if (!resp.ok) throw new Error(httpError(resp.status));
+      var data = await resp.json();
+      if (data && data.settings) render(data.settings);
+      showBanner('✅ Сохранено', 'ok');
+    } catch (err) {
+      showBanner('❌ ' + (err && err.message ? err.message : 'Не удалось сохранить'), 'err');
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = '💾 Сохранить';
+    }
+  }
+
+  async function boot() {
+    initTelegram();
+    initData = (tg && tg.initData) ? tg.initData : '';
+    if (!initData) {
+      var params = new URLSearchParams(window.location.search);
+      initData = params.get('init_data') || '';
+    }
+    chatId = resolveChatId();
+
+    if (!chatId) {
+      loadingEl.classList.add('hidden');
+      showBanner('Не передан chat_id. Открой настройки из бота.', 'err');
+      return;
+    }
+    document.getElementById('chatIdLabel').textContent = 'chat_id: ' + chatId;
+    if (tg) {
+      try { tg.MainButton.hide(); } catch (e) {}
+    }
+
+    try {
+      await loadSettings();
+      loadingEl.classList.add('hidden');
+      formEl.classList.remove('hidden');
+      footerEl.classList.remove('hidden');
+    } catch (err) {
+      loadingEl.classList.add('hidden');
+      showBanner('❌ ' + (err && err.message ? err.message : 'Не удалось загрузить'), 'err');
+    }
+  }
+
+  saveBtn.addEventListener('click', save);
+  boot();
+})();
+</script>
+</body>
+</html>

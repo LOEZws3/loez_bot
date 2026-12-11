@@ -369,9 +369,9 @@ async def handle_message(message: types.Message):
         await _check_profile_completeness(message, user_id)
         _update_aliases(user_id, message.from_user.username or '', message.from_user.full_name or '')
 
-        if not get_joined_at(user_id):
-            set_joined_at(user_id)
-            logger.info(f"📅 Установлен joined_at для {user_id}")
+        # 🆕 11.12.2026: сначала бэкфилл по истории, только потом "сегодня"
+        from utils.joined_at import ensure_joined_at
+        ensure_joined_at(user_id)
 
         # Считаем сообщения всем, кто зареган
         increment_message_count(user_id)
@@ -384,31 +384,6 @@ async def handle_message(message: types.Message):
             economy.apply_period_bonuses(user_id)
         except Exception as eco_err:
             logger.error(f"❌ economy(message): {eco_err}")
-
-        # 🆕 З3: бэкфилл joined_at для старых юзеров (активность >= 2 дней назад)
-        try:
-            from utils.counters import get_joined_at as _get_joined, set_joined_at as _set_joined
-            from utils.counters import daily_counts_file as _daily_file
-            if not _get_joined(user_id):
-                daily = parsers.load_json(_daily_file(), default={})
-                today = now_msk().date()
-                old_enough = False
-                if isinstance(daily, dict):
-                    for day_key, day_data in daily.items():
-                        if not isinstance(day_data, dict) or str(user_id) not in day_data:
-                            continue
-                        try:
-                            day = datetime.date.fromisoformat(day_key)
-                        except (ValueError, TypeError):
-                            continue
-                        if (today - day).days >= 2:
-                            old_enough = True
-                            break
-                if old_enough:
-                    _set_joined(user_id, (now_msk() - datetime.timedelta(days=14)).isoformat())
-                    logger.info(f"📅 joined_at бэкфилл: {user_id} = now-14d")
-        except Exception as join_err:
-            logger.error(f"❌ joined_at бэкфилл: {join_err}")
 
         await _maybe_notify_norm(message.bot, user_id)
 

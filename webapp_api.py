@@ -14,7 +14,7 @@ import time
 import psutil
 from urllib.parse import parse_qsl
 from pydantic import BaseModel
-from fastapi import FastAPI, HTTPException, Depends, Request, Header, Response, BackgroundTasks, Query
+from fastapi import FastAPI, HTTPException, Depends, Request, Header, Response, BackgroundTasks, Query, Body
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse
 from pathlib import Path
@@ -214,7 +214,7 @@ async def get_profile(request: Request, tg_user: dict = Depends(verify_telegram_
     is_admin = check_is_admin(user_id)
     
     if user_id not in users:
-        return {"status": "not_registered", "is_admin": is_admin, "user": {"id": user_id, "full_name": tg_user.get('first_name', 'Гость'), "role": "Нет", "rating": 0, "rest": False, "theme": "default", "avatar_emoji": "", "birthday": "", "custom_nickname": "", "fire_anim_disabled": False}}
+        return {"status": "not_registered", "is_admin": is_admin, "user": {"id": user_id, "full_name": tg_user.get('first_name', 'Гость'), "role": "Нет", "rating": 0, "rest": False, "theme": "default", "avatar_emoji": "", "birthday": "", "custom_nickname": "", "fire_anim_disabled": False, "inventory": {}}}
         
     user_info = users[user_id]
     return {
@@ -232,7 +232,9 @@ async def get_profile(request: Request, tg_user: dict = Depends(verify_telegram_
             "avatar_emoji": user_info.get("avatar_emoji", ""), "birthday": user_info.get("birthday", ""),
             "custom_nickname": user_info.get("custom_nickname", ""),
             # 🆕 анимация огня (по умолчанию включена)
-            "fire_anim_disabled": bool(user_info.get("fire_anim_disabled", False))
+            "fire_anim_disabled": bool(user_info.get("fire_anim_disabled", False)),
+            # 🆕 12.12.2026: инвентарь расходников (warn_immunity, cleanup_pass)
+            "inventory": _inventory_payload(user_id)
         }
     }
 
@@ -689,6 +691,44 @@ def _require_owner_rank(tg_user: dict) -> int:
     return int(tg_user.get("id", 0))
 
 
+# ============================================================
+# 🆕 12.12.2026: РЕДАКТОР ЭКОНОМИКИ (только rank 1)
+# ============================================================
+
+@app.get("/api/admin/economy")
+@limiter.limit("60/minute")
+async def admin_economy_get(request: Request, tg_user: dict = Depends(verify_telegram_user)):
+    _require_owner_rank(tg_user)
+    try:
+        from utils import economy_config
+        return {"status": "ok", "config": economy_config.load_config()}
+    except Exception as e:
+        logger.error(f"admin_economy_get: {e}")
+        raise HTTPException(status_code=500, detail="Не удалось прочитать конфиг экономики")
+
+
+@app.put("/api/admin/economy")
+@limiter.limit("10/minute")
+async def admin_economy_put(request: Request, payload: dict = Body(...),
+                            tg_user: dict = Depends(verify_telegram_user)):
+    _require_owner_rank(tg_user)
+    try:
+        from utils import economy_config
+        raw = payload.get("config") if isinstance(payload.get("config"), dict) else payload
+        if not isinstance(raw, dict):
+            raise HTTPException(status_code=400, detail="Конфиг должен быть объектом JSON")
+        try:
+            economy_config.save_config(raw)
+        except (ValueError, TypeError) as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        return {"status": "ok", "config": economy_config.load_config()}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"admin_economy_put: {e}")
+        raise HTTPException(status_code=500, detail="Не удалось сохранить конфиг экономики")
+
+
 @app.post("/api/admin/diag/action")
 @limiter.limit("10/minute")
 async def admin_diag_action(request: Request, data: DiagActionRequest,
@@ -810,6 +850,7 @@ async def admin_reject(request: Request, data: AdminActionRequest, background_ta
 
 class BuyTitleRequest(BaseModel):
     title: str = ""
+    key: str = ""
 
 
 def _viewer_registered(user_id) -> bool:
@@ -825,13 +866,23 @@ def _title_payload(title_key):
     if not title_key:
         return None
     try:
-        from utils.economy import TITLES
-        t = TITLES.get(title_key)
+        from utils import economy
+        t = economy.get_title_by_key(title_key)
         if not t:
             return None
         return {"key": title_key, "name": t["name"], "emoji": t["emoji"], "css": t["css"]}
     except Exception:
         return None
+
+
+def _inventory_payload(user_id):
+    """🆕 12.12.2026: инвентарь расходников для /api/profile."""
+    try:
+        from utils import economy
+        return economy.get_inventory(int(user_id))
+    except Exception as e:
+        logger.warning(f"profile inventory: {e}")
+        return {}
 
 
 @app.get("/api/rating/top")
@@ -869,16 +920,22 @@ async def rating_top(request: Request, tg_user: dict = Depends(verify_telegram_u
 async def shop_titles(request: Request, tg_user: dict = Depends(verify_telegram_user)):
     try:
         from utils import economy
+        from utils.settings_utils import get_setting
         uid = int(tg_user.get("id", 0))
         titles = economy.titles_for_shop(uid)
         balance = economy.get_balance(uid)
+        cheats_enabled = bool(get_setting('cheats_enabled', False))
+        items = economy.items_for_shop(uid) if cheats_enabled else []
     except Exception as e:
         logger.error(f"shop_titles: {e}")
-        titles, balance = [], None
+        titles, items, balance = [], [], None
+        cheats_enabled = False
 
     return {
         "status": "ok",
         "titles": titles,
+        "items": items,
+        "cheats_enabled": cheats_enabled,
         "coins": (balance or {}).get("coins", 0.0),
         "owned": (balance or {}).get("purchased_title"),
     }
@@ -888,12 +945,31 @@ async def shop_titles(request: Request, tg_user: dict = Depends(verify_telegram_
 @limiter.limit("10/minute")
 async def shop_buy(request: Request, data: BuyTitleRequest,
                    tg_user: dict = Depends(verify_telegram_user)):
+    key = (data.key or data.title or "").strip()
+    uid = int(tg_user.get("id", 0))
+
     try:
         from utils import economy
-        ok, payload = economy.buy_title(int(tg_user.get("id", 0)), data.title)
+        from utils.settings_utils import get_setting
+        item_key = economy.resolve_item_key(key)
     except Exception as e:
         logger.error(f"shop_buy: {e}")
         raise HTTPException(status_code=500, detail="Ошибка покупки")
+
+    if item_key:
+        if not bool(get_setting('cheats_enabled', False)):
+            raise HTTPException(status_code=400, detail="В этом флуде читы запрещены")
+        try:
+            ok, payload = economy.buy_item(uid, item_key)
+        except Exception as e:
+            logger.error(f"shop_buy(item): {e}")
+            raise HTTPException(status_code=500, detail="Ошибка покупки")
+    else:
+        try:
+            ok, payload = economy.buy_title(uid, key)
+        except Exception as e:
+            logger.error(f"shop_buy: {e}")
+            raise HTTPException(status_code=500, detail="Ошибка покупки")
 
     if not ok:
         raise HTTPException(status_code=400, detail=str(payload))

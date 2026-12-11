@@ -18,6 +18,10 @@ BOT_TOKEN = os.getenv('BOT_TOKEN')
 OWNER_ID = int(os.getenv('OWNER_ID', 0))
 GENERAL_CHAT_ID = int(os.getenv('GENERAL_CHAT_ID', 0))
 
+# --- 🆕 11.12.2026: третий бот-менеджер настройки флудов ---
+MANAGER_BOT_TOKEN = os.getenv('MANAGER_BOT_TOKEN', '')          # токен третьего бота
+WEBAPP_API_URL = os.getenv('WEBAPP_API_URL', 'http://127.0.0.1:8000')  # FastAPI основного бота
+
 # --- ID чатов и ссылки ---
 ADMIN_GROUP_ID = int(os.getenv('ADMIN_GROUP_ID', 0))
 # 🆕 08.12.2026: отдельная группа поддержки для SedrikAI-пересыльщика
@@ -215,6 +219,7 @@ ensure_directories()
 # --- Экспорт для других модулей ---
 __all__ = [
     'BOT_TOKEN', 'OWNER_ID', 'GENERAL_CHAT_ID',
+    'MANAGER_BOT_TOKEN', 'WEBAPP_API_URL',
     'ADMIN_GROUP_ID', 'SUPPORT_GROUP_ID', 'CHAT_INVITE_LINK', 'MODERATOR_LINK', 'ADMIN_LINK', 'ROLES_PER_PAGE',
     'USE_PROXY', 'PROXY_DIR', 'PROXY_ENABLED', 'PRIORITY_PROXY',
     'DATA_DIR', 'DATA_PATH', 'SRC_PATH', 'DATABASE_PATH',

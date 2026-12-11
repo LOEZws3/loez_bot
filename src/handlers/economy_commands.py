@@ -1,9 +1,9 @@
 """
-Команды рейтинга и магазина (З3, 02.12.2026).
+Команды рейтинга и магазина (З3, обновлено 12.12.2026).
 
 /rating — рейтинг, место, топ-10
-/shop   — витрина титулов
-/buy    — покупка титула
+/shop   — витрина титулов + расходники (если читы включены в этом флуде)
+/buy    — покупка титула или расходника
 Английские + русские алиасы в ОДНОМ Command(), иначе AND-ловушка aiogram.
 """
 
@@ -13,6 +13,7 @@ from aiogram import Router, types
 from aiogram.filters import Command
 
 from utils import economy
+from utils.settings_utils import get_setting
 from utils.text_utils import esc
 
 logger = logging.getLogger(__name__)
@@ -25,6 +26,10 @@ def _title_suffix(balance: dict) -> str:
     if not balance or not balance.get('title_name'):
         return ''
     return f" {balance['title_emoji']} <i>{esc(balance['title_name'])}</i>"
+
+
+def _cheats_enabled() -> bool:
+    return bool(get_setting('cheats_enabled', False))
 
 
 @router.message(Command('rating', 'рейтинг'))
@@ -67,7 +72,7 @@ async def cmd_shop(message: types.Message):
     user = message.from_user
     balance = economy.get_balance(user.id) if user else None
 
-    text = "🛒 <b>Магазин титулов</b>\n\n"
+    text = "🛒 <b>Магазин</b>\n\n<b>🎖️ Титулы</b>\n\n"
     for title in economy.titles_for_shop(user.id if user else None):
         owned = " ✅ куплено" if title['owned'] else ""
         text += (
@@ -75,6 +80,18 @@ async def cmd_shop(message: types.Message):
             f"   <i>{esc(title['desc'])}</i>\n"
             f"   Купить: <code>/buy {title['key']}</code>\n\n"
         )
+
+    text += "<b>🛡️ Расходники</b>\n\n"
+    if _cheats_enabled():
+        for item in economy.items_for_shop(user.id if user else None):
+            text += (
+                f"{item['emoji']} <b>{esc(item['name'])}</b> — {item['price']:.0f} 🪙\n"
+                f"   <i>{esc(item['desc'])}</i>\n"
+                f"   В инвентаре: <b>{item['owned_count']}</b>\n"
+                f"   Купить: <code>/buy {item['key']}</code>\n\n"
+            )
+    else:
+        text += "🔒 Читы в этом флуде запрещены\n\n"
 
     if balance is not None:
         text += f"💰 У тебя: <b>{balance['coins']:.2f}</b> монет"
@@ -92,15 +109,47 @@ async def cmd_buy(message: types.Message):
 
     parts = (message.text or '').split(maxsplit=1)
     if len(parts) < 2 or not parts[1].strip():
-        await message.answer(
+        available = ", ".join(
+            f"<code>{t['key']}</code> ({esc(t['name'])})"
+            for t in economy.titles_for_shop()
+        )
+        text = (
             "❌ Формат: <code>/buy fire</code>\n"
-            "Доступно: <code>fire</code> (Огонь), <code>legend</code> (Легенда), "
-            "<code>floodgod</code> (Бог флуда).\nВитрина: /shop",
+            f"Титулы: {available}.\n"
+        )
+        if _cheats_enabled():
+            items_available = ", ".join(
+                f"<code>{i['key']}</code> ({esc(i['name'])})"
+                for i in economy.items_for_shop()
+            )
+            text += f"Расходники: {items_available}.\n"
+        text += "Витрина: /shop"
+        await message.answer(text, parse_mode="HTML")
+        return
+
+    key = parts[1].strip()
+    item_key = economy.resolve_item_key(key)
+
+    if item_key:
+        if not _cheats_enabled():
+            await message.answer("⛔ В этом флуде читы запрещены")
+            return
+
+        ok, payload = economy.buy_item(user.id, item_key)
+        if not ok:
+            await message.answer(f"❌ {payload}")
+            return
+
+        await message.answer(
+            f"✅ Куплено: {payload['emoji']} <b>{esc(payload['name'])}</b>\n"
+            f"🪙 Остаток: <b>{payload['coins_left']:.2f}</b>\n"
+            f"📦 В инвентаре: <b>{payload['owned_count']}</b>\n\n"
+            f"Товар применится автоматически, когда понадобится.",
             parse_mode="HTML"
         )
         return
 
-    ok, payload = economy.buy_title(user.id, parts[1].strip())
+    ok, payload = economy.buy_title(user.id, key)
     if not ok:
         await message.answer(f"❌ {payload}")
         return

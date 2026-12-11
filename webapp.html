@@ -240,12 +240,20 @@
     </div>
 
     <div id="shop" class="tab-content">
-        <div class="section-title">🛒 Магазин титулов</div>
+        <div class="section-title">🛒 Магазин</div>
         <div id="shop-balance" style="color: var(--hint-color); margin-bottom: 12px;"></div>
         <div id="shop-container"></div>
+        <div id="shop-items-block" style="display: none;">
+            <div class="section-title" style="margin-top: 18px;">🛡️ Расходники</div>
+            <div id="shop-items-container"></div>
+        </div>
+        <div id="shop-cheats-off" style="display: none; color: var(--hint-color); font-size: 13px; text-align: center; margin-top: 14px;">
+            🔒 Читы в этом флуде запрещены
+        </div>
     </div>
 
     <div id="admin" class="tab-content">
+        <button class="btn-primary" style="margin-top: 0; margin-bottom: 12px;" onclick="openEconomyModal()">✏️ Экономика</button>
         <div style="display: flex; justify-content: space-between; align-items: center;">
             <div class="section-title">Висящие заявки</div>
             <button class="btn-primary" style="width: auto; padding: 6px 12px; margin-top: 0; font-size: 14px;" onclick="openFeed()">🕒 Лента</button>
@@ -420,6 +428,20 @@
             <div class="section-title" style="font-size: 20px; margin-bottom: 0;">🕒 Последние 250 событий</div>
             <div class="feed-list" id="feed-container"><p style="text-align: center; color: var(--hint-color);">Загрузка...</p></div>
             <button class="btn-danger" onclick="closeFeed()">Закрыть</button>
+        </div>
+    </div>
+
+    <!-- 🆕 12.12.2026: редактор экономики (только owner) -->
+    <div class="modal-overlay" id="economy-modal" onclick="closeEconomyModal(event)">
+        <div class="modal" onclick="event.stopPropagation()">
+            <div class="section-title" style="font-size: 20px; margin-bottom: 0;">✏️ Экономика</div>
+            <div style="color: var(--hint-color); font-size: 12px;">
+                Цены титулов, расходников, награды и штрафы. Сохраняется в data/system/economy_config.json.
+            </div>
+            <div id="economy-form" style="display: flex; flex-direction: column; gap: 14px;"></div>
+            <button class="btn-primary" onclick="saveEconomyConfig()">💾 Сохранить</button>
+            <button class="btn-danger" onclick="resetEconomyConfig()">↩️ Сбросить</button>
+            <button class="btn-danger" onclick="closeEconomyModal()">Закрыть</button>
         </div>
     </div>
 
@@ -666,8 +688,14 @@
 
         async function fetchShop() {
             const container = document.getElementById('shop-container');
+            const itemsContainer = document.getElementById('shop-items-container');
+            const itemsBlock = document.getElementById('shop-items-block');
+            const cheatsOff = document.getElementById('shop-cheats-off');
             const balanceEl = document.getElementById('shop-balance');
             container.innerHTML = getSkeletonHTML(3);
+            itemsContainer.innerHTML = '';
+            itemsBlock.style.display = 'none';
+            cheatsOff.style.display = 'none';
             try {
                 const resp = await fetch('/api/shop/titles', { headers: getHeaders() });
                 const data = await resp.json();
@@ -698,6 +726,34 @@
                     }
                     container.appendChild(card);
                 });
+
+                // 🆕 12.12.2026: расходники (только если читы включены в этом флуде)
+                const cheatsEnabled = !!data.cheats_enabled;
+                const items = data.items || [];
+                if (cheatsEnabled && items.length) {
+                    itemsBlock.style.display = 'block';
+                    itemsContainer.innerHTML = '';
+                    items.forEach(it => {
+                        const card = document.createElement('div');
+                        card.className = 'shop-card';
+                        card.innerHTML = `
+                            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                                <div style="font-size: 18px;">${it.emoji} <b>${it.name}</b></div>
+                                <span class="shop-badge shop-badge-price">${it.price} 🪙</span>
+                            </div>
+                            <div style="color: var(--hint-color); font-size: 13px; margin: 4px 0 8px;">${it.desc}</div>
+                            <div style="color: var(--hint-color); font-size: 12px; margin-bottom: 4px;">В инвентаре: <b>${Number(it.owned_count || 0)}</b></div>
+                        `;
+                        const btn = document.createElement('button');
+                        btn.className = 'btn-primary';
+                        btn.innerText = 'Купить — ' + it.price + ' 🪙';
+                        btn.onclick = () => buyItem(it.key, btn);
+                        card.appendChild(btn);
+                        itemsContainer.appendChild(card);
+                    });
+                } else if (!cheatsEnabled) {
+                    cheatsOff.style.display = 'block';
+                }
             } catch (e) {
                 container.innerHTML = '<p style="color:#e74c3c; text-align:center;">Ошибка магазина</p>';
             }
@@ -717,6 +773,31 @@
                 } else {
                     tg.HapticFeedback.notificationOccurred('success');
                     tg.showAlert('Куплено: ' + data.purchase.name);
+                }
+                fetchShop();
+                fetchProfile();
+            } catch (e) {
+                tg.showAlert('Ошибка сети');
+            } finally {
+                if (btn) { btn.disabled = false; }
+            }
+        }
+
+        async function buyItem(key, btn) {
+            if (btn) { btn.disabled = true; btn.innerText = 'Покупаю...'; }
+            try {
+                const resp = await fetch('/api/shop/buy', {
+                    method: 'POST',
+                    headers: getHeaders(),
+                    body: JSON.stringify({ key: key })
+                });
+                const data = await resp.json();
+                if (!resp.ok) {
+                    tg.showAlert(data.detail || 'Не удалось купить');
+                } else {
+                    tg.HapticFeedback.notificationOccurred('success');
+                    const p = data.purchase || {};
+                    tg.showAlert('Куплено: ' + p.name + (p.owned_count !== undefined ? ' (в инвентаре: ' + p.owned_count + ')' : ''));
                 }
                 fetchShop();
                 fetchProfile();
@@ -756,12 +837,20 @@
                     let bday = u.birthday && u.birthday !== '00.00' ? u.birthday : 'не указан';
                     let displayName = u.full_name;
                     if(u.custom_nickname) displayName += ` (${u.custom_nickname})`;
+                    const inv = u.inventory || {};
+                    const invParts = [];
+                    if (Number(inv.warn_immunity || 0) > 0) invParts.push('🛡️ ' + Number(inv.warn_immunity));
+                    if (Number(inv.cleanup_pass || 0) > 0) invParts.push('🎟️ ' + Number(inv.cleanup_pass));
+                    const invHtml = invParts.length
+                        ? `<div class="profile-row"><span>🎒 Инвентарь:</span> <span>${invParts.join(' · ')}</span></div>`
+                        : '';
                     
                     container.innerHTML = `
                         <div class="profile-row"><span>Имя:</span> <span>${displayName}</span></div>
                         <div class="profile-row"><span>Твоя роль:</span> <span>${u.role || 'Нет'}</span></div>
                         <div class="profile-row"><span>⭐ Рейтинг:</span> <span>${Number(u.rating || 0).toFixed(1)}</span></div>
                         <div class="profile-row"><span>🪙 Монеты:</span> <span>${Number(u.coins || 0).toFixed(1)}</span></div>
+                        ${invHtml}
                         ${u.title ? `<div class="profile-row"><span>🎖️ Титул:</span> <span class="${u.title.css === 'fire' ? 'title-fire' : 'title-' + u.title.css}">${u.title.emoji} ${u.title.name}</span></div>` : ''}
                         <div class="profile-row"><span>Рейтинг:</span> <span>⭐ ${u.rating} / 100</span></div>
                         <div class="profile-row"><span>ДР:</span> <span>🎂 ${bday}</span></div>
@@ -1018,6 +1107,108 @@
                 }
                 show('⏳ Бот не отвечает — команда в ожидании');
             } catch (e) { show('❌ Ошибка сети'); }
+        }
+
+        // ============================================================
+        // 🆕 12.12.2026: РЕДАКТОР ЭКОНОМИКИ (owner, rank 1)
+        // ============================================================
+        let economyConfigCache = null;
+
+        const ECONOMY_LABELS = {
+            titles: { fire: '🔥 Огонь', legend: '🌟 Легенда', floodgod: '👑 Бог флуда' },
+            items: { warn_immunity: '🛡️ Иммунитет от варна', cleanup_pass: '🎟️ Освобождение от чистки' },
+            rewards: {
+                message_rating: 'Рейтинг за сообщение', message_coins: 'Монеты за сообщение',
+                norm_rating: 'Рейтинг за норму', norm_coins: 'Монеты за норму',
+                week_rating: 'Рейтинг за неделю', week_coins: 'Монеты за неделю',
+                month_rating: 'Рейтинг за месяц', month_coins: 'Монеты за месяц'
+            },
+            penalties: { warn_rating: 'Рейтинг за варн', ban_rating: 'Рейтинг за бан' }
+        };
+
+        function openEconomyModal() {
+            tg.HapticFeedback.impactOccurred('light');
+            document.getElementById('economy-modal').classList.add('active');
+            fetchEconomyConfig();
+        }
+
+        function closeEconomyModal(e) {
+            if (e && e.target !== document.getElementById('economy-modal')) return;
+            document.getElementById('economy-modal').classList.remove('active');
+        }
+
+        function ecoNumberField(id, label, value) {
+            return `<label style="display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--hint-color);">${label}
+                <input type="number" step="any" class="settings-input" id="${id}" value="${value}"></label>`;
+        }
+
+        function renderEconomyForm(cfg) {
+            const form = document.getElementById('economy-form');
+            let html = '';
+            const group = (title, section) => {
+                html += `<div class="section-title" style="font-size:15px; margin:0;">${title}</div>`;
+                Object.keys(cfg[section] || {}).forEach(key => {
+                    const label = (ECONOMY_LABELS[section] && ECONOMY_LABELS[section][key]) || key;
+                    const prefix = section === 'titles' ? 'eco-title' : (section === 'items' ? 'eco-item' : (section === 'rewards' ? 'eco-reward' : 'eco-penalty'));
+                    const value = (cfg[section][key] && cfg[section][key].price !== undefined) ? cfg[section][key].price : cfg[section][key];
+                    html += ecoNumberField(`${prefix}-${key}`, label, value);
+                });
+            };
+            group('🎖️ Титулы (цена)', 'titles');
+            group('🛡️ Расходники (цена)', 'items');
+            group('📈 Награды', 'rewards');
+            group('📉 Штрафы', 'penalties');
+            form.innerHTML = html;
+        }
+
+        async function fetchEconomyConfig() {
+            const form = document.getElementById('economy-form');
+            form.innerHTML = '<p style="color: var(--hint-color); text-align:center;">Загрузка...</p>';
+            try {
+                const resp = await fetch('/api/admin/economy', { headers: getHeaders() });
+                const data = await resp.json().catch(() => ({}));
+                if (!resp.ok) {
+                    form.innerHTML = `<p style="color:#e74c3c; text-align:center;">${data.detail || 'Ошибка загрузки'}</p>`;
+                    return;
+                }
+                economyConfigCache = data.config;
+                renderEconomyForm(data.config);
+            } catch (e) {
+                form.innerHTML = '<p style="color:#e74c3c; text-align:center;">Ошибка сети</p>';
+            }
+        }
+
+        async function saveEconomyConfig() {
+            if (!economyConfigCache) return;
+            const cfg = JSON.parse(JSON.stringify(economyConfigCache));
+            const read = (id) => {
+                const el = document.getElementById(id);
+                return el ? parseFloat(el.value) : NaN;
+            };
+            Object.keys(cfg.titles || {}).forEach(k => { cfg.titles[k].price = read(`eco-title-${k}-price`); });
+            Object.keys(cfg.items || {}).forEach(k => { cfg.items[k].price = read(`eco-item-${k}-price`); });
+            Object.keys(cfg.rewards || {}).forEach(k => { cfg.rewards[k] = read(`eco-reward-${k}`); });
+            Object.keys(cfg.penalties || {}).forEach(k => { cfg.penalties[k] = read(`eco-penalty-${k}`); });
+            try {
+                const resp = await fetch('/api/admin/economy', {
+                    method: 'PUT',
+                    headers: getHeaders(),
+                    body: JSON.stringify({ config: cfg })
+                });
+                const data = await resp.json().catch(() => ({}));
+                if (!resp.ok) { tg.showAlert(data.detail || 'Ошибка сохранения'); return; }
+                economyConfigCache = data.config;
+                renderEconomyForm(data.config);
+                tg.HapticFeedback.notificationOccurred('success');
+                tg.showAlert('✅ Экономика сохранена');
+                fetchShop();
+            } catch (e) { tg.showAlert('Ошибка сети'); }
+        }
+
+        async function resetEconomyConfig() {
+            economyConfigCache = null;
+            await fetchEconomyConfig();
+            tg.showAlert('↩️ Изменения сброшены');
         }
 
         async function fetchMyApplications() {

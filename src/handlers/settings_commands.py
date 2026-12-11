@@ -90,6 +90,8 @@ def _build_settings_keyboard(settings):
         [InlineKeyboardButton(text=f"{'✅' if settings.get('checknorm_time_window_enabled', True) else '❌'} Окно чистки", callback_data="settings_toggle_checknorm_window")],
         [InlineKeyboardButton(text=f"🗓 День чистки: {_DAYS_RU[int(settings.get('cleanup_day', 5)) % 7]}", callback_data="settings_cleanup_day")],
         [InlineKeyboardButton(text=f"🕐 Время чистки: {_fmt_hour(settings.get('cleanup_hour', 20))} (1 ч, фикс)", callback_data="settings_cleanup_hour")],
+        [InlineKeyboardButton(text=f"{'✅' if settings.get('cheats_enabled', False) else '❌'} Читы (товары)", callback_data="settings_toggle_cheats")],
+        [InlineKeyboardButton(text=f"📅 Дата создания флуда: {settings.get('flood_created_at', '2026-04-12')}", callback_data="settings_flood_date")],
         [InlineKeyboardButton(text=f"{'✅' if settings.get('ai_moderation_enabled', False) else '❌'} AI-модерация", callback_data="settings_toggle_ai_moderation")],
         [InlineKeyboardButton(text=f"{'✅' if settings.get('require_profile_completeness', True) else '❌'} Проверка профиля", callback_data="settings_toggle_profile_check")],
         [InlineKeyboardButton(text=f"🗣️ Режим TTS: {tts_label}", callback_data="settings_toggle_tts")],
@@ -196,6 +198,55 @@ async def settings_callback(callback: CallbackQuery, state: FSMContext):
         settings['cleanup_hour'] = hour
         save_settings(settings)
         await callback.answer(f"✅ Время чистки: {_fmt_hour(hour)}")
+        await callback.message.edit_reply_markup(reply_markup=_build_settings_keyboard(settings))
+        return
+    elif action == "toggle_cheats":
+        settings['cheats_enabled'] = not settings.get('cheats_enabled', False)
+        save_settings(settings)
+        await callback.answer(
+            f"✅ Читы: {'разрешены' if settings['cheats_enabled'] else 'запрещены'}"
+        )
+        await callback.message.edit_reply_markup(reply_markup=_build_settings_keyboard(settings))
+        return
+    elif action == "flood_date":
+        from utils.calendar_kb import build_calendar
+        import datetime as _dt
+        try:
+            selected = _dt.date.fromisoformat(settings.get('flood_created_at', '2026-04-12'))
+        except (ValueError, TypeError):
+            selected = _dt.date(2026, 4, 12)
+        await callback.message.edit_reply_markup(
+            reply_markup=build_calendar(selected.year, selected.month, selected))
+        await callback.answer("Выбери дату создания флуда")
+        return
+    elif action.startswith("fldate_nav_"):
+        from utils.calendar_kb import build_calendar
+        raw = action.replace("fldate_nav_", "")
+        try:
+            year, month = [int(x) for x in raw.split("-")]
+        except (ValueError, TypeError):
+            await callback.answer("Некорректная дата")
+            return
+        await callback.message.edit_reply_markup(reply_markup=build_calendar(year, month))
+        return
+    elif action == "fldate_noop":
+        await callback.answer()
+        return
+    elif action.startswith("fldate_"):
+        from utils.calendar_kb import build_calendar
+        import datetime as _dt
+        raw = action.replace("fldate_", "")
+        try:
+            value = _dt.date.fromisoformat(raw)
+        except (ValueError, TypeError):
+            await callback.answer("Некорректная дата", show_alert=True)
+            return
+        settings['flood_created_at'] = value.isoformat()
+        save_settings(settings)
+        await callback.answer(f"✅ Дата флуда: {value.isoformat()}")
+        await callback.message.edit_reply_markup(reply_markup=_build_settings_keyboard(settings))
+        return
+    elif action == "back_main":
         await callback.message.edit_reply_markup(reply_markup=_build_settings_keyboard(settings))
         return
     elif action == "toggle_ai_moderation":

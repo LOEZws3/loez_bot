@@ -755,8 +755,12 @@ async def cmd_about(message: Message):
 
     users_count = count_taken_roles()
     pending_count = get_pending_count()
-    flood_creation = datetime.date(2026, 4, 12)
-    days = (datetime.date.today() - flood_creation).days
+    try:
+        from utils.settings_utils import get_setting
+        flood_creation = datetime.date.fromisoformat(str(get_setting('flood_created_at', '2026-04-12')))
+    except (ValueError, TypeError):
+        flood_creation = datetime.date(2026, 4, 12)
+    days = max(0, (datetime.date.today() - flood_creation).days)
 
     text = (
         f"💬 <b>Информация о флуде (чате)</b>\n\n"

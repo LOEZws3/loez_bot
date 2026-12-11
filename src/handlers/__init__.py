@@ -14,6 +14,7 @@ from .clear_me import router as clear_me_router
 from .checknorm_commands import router as checknorm_router
 from .economy_commands import router as economy_router
 from .chat_member import router as chat_member_router
+from .flood_onboarding import router as flood_onboarding_router
 from .petitions import router as petitions_router
 
 routers = [
@@ -33,6 +34,7 @@ routers = [
     checknorm_router,
     economy_router,
     chat_member_router,
+    flood_onboarding_router,
     petitions_router,
 ]
 

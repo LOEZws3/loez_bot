@@ -328,8 +328,7 @@ def _build_user_router() -> Router:
             "• Просто напиши сообщение — оно уйдёт администраторам.\n"
             "• /question — создать тикет (тема + описание).\n"
             "• /support — как связаться с поддержкой.\n"
-            "• /cancel — отменить текущее действие."
-        )
+            "• /cancel — отменить текущее действие.", parse_mode='HTML')
 
     @router.message(Command('support'))
     async def cmd_support(message: Message):
@@ -349,8 +348,7 @@ def _build_user_router() -> Router:
         await message.answer(
             "📝 <b>Шаг 1/3 — тема</b>\n\n"
             f"Напиши коротко, о чём вопрос (до {tickets_utils.MAX_SUBJECT_LEN} символов).\n"
-            "Отмена: /cancel"
-        )
+            "Отмена: /cancel", parse_mode='HTML')
 
     @router.message(Command('reply'))
     async def cmd_reply_private(message: Message):
@@ -373,8 +371,7 @@ def _build_user_router() -> Router:
         await message.answer(
             "📄 <b>Шаг 2/3 — описание</b>\n\n"
             f"Опиши вопрос подробнее (до {tickets_utils.MAX_DESCRIPTION_LEN} символов).\n"
-            "Отмена: /cancel"
-        )
+            "Отмена: /cancel", parse_mode='HTML')
 
     @router.message(StateFilter(TicketStates.description))
     async def ticket_description(message: Message, state: FSMContext):
@@ -405,8 +402,7 @@ def _build_user_router() -> Router:
             f"📌 <b>Тема:</b> {_esc(data.get('subject'))}\n\n"
             f"📄 <b>Описание:</b>\n{_esc(data.get('description'))}\n\n"
             "Создаём?",
-            reply_markup=keyboard,
-        )
+            reply_markup=keyboard, parse_mode='HTML')
 
     @router.message(StateFilter(TicketStates.confirm))
     async def ticket_confirm_text(message: Message):
@@ -658,8 +654,7 @@ async def _dispatch_callback(callback: CallbackQuery, state: FSMContext, data: s
         await message.answer(
             "📝 <b>Шаг 1/3 — тема</b>\n\n"
             f"Напиши коротко, о чём вопрос (до {tickets_utils.MAX_SUBJECT_LEN} символов).\n"
-            "Отмена: /cancel"
-        )
+            "Отмена: /cancel", parse_mode='HTML')
         return
 
     # ---------- мастер тикета ----------
@@ -680,8 +675,7 @@ async def _dispatch_callback(callback: CallbackQuery, state: FSMContext, data: s
         await message.answer(
             "✏️ <b>Заново. Шаг 1/3 — тема</b>\n\n"
             f"Напиши тему (до {tickets_utils.MAX_SUBJECT_LEN} символов).\n"
-            "Отмена: /cancel"
-        )
+            "Отмена: /cancel", parse_mode='HTML')
         return
 
     if data == 'ticket_cancel':
@@ -786,8 +780,7 @@ async def _dispatch_callback(callback: CallbackQuery, state: FSMContext, data: s
         await message.answer(
             f"💬 <b>Ответ на тикет #{ticket_id}</b>\n\n"
             "Отправь ответ одним сообщением — он уйдёт автору в ЛС.",
-            reply_markup=_cancel_keyboard('ticket_answer_cancel'),
-        )
+            reply_markup=_cancel_keyboard('ticket_answer_cancel'), parse_mode='HTML')
         return
 
     # ---------- закрытие тикета ----------
@@ -867,8 +860,7 @@ async def _create_ticket_from_state(callback: CallbackQuery, state: FSMContext):
     await callback.message.answer(
         f"✅ <b>Тикет #{ticket['id']} создан!</b>\n\n"
         "Администраторы получили уведомление. Ответ придёт сюда, в ЛС.",
-        reply_markup=_close_ticket_keyboard(ticket['id']),
-    )
+        reply_markup=_close_ticket_keyboard(ticket['id']), parse_mode='HTML')
     await _notify_new_ticket(callback.bot, ticket)
 
 

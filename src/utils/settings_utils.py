@@ -40,6 +40,9 @@ DEFAULT_SETTINGS = {
     # 🆕 З4 (02.12.2026): AI-модерация (по умолчанию выключена)
     "ai_moderation_enabled": False,
     # 🆕 З3 (06.12.2026): расписание чистки
+    # 🆕 11.12.2026: дата создания флуда + читы
+    "flood_created_at": "2026-04-12",
+    "cheats_enabled": False,
     "cleanup_day": 5,          # Пн=0 ... Сб=5
     "cleanup_hour": 20,        # 20:00 МСК
     "cleanup_duration_hours": 1,

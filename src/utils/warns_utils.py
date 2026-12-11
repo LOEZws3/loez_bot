@@ -67,7 +67,21 @@ def add_warn(user_id: int, minutes: int, issued_by: int, reason: str = "",
     Добавляет варн юзеру во флуде.
     minutes — срок в МИНУТАХ (02.10.2026: было дни).
     Возвращает созданный варн.
+
+    🆕 12.12.2026: если читы включены и у юзера есть warn_immunity —
+    варн не выдаётся, товар списывается, возвращается 0.
     """
+    # Иммунитет от варна (расходник из экономики). Ленивый импорт — без циклов.
+    try:
+        from utils.settings_utils import get_setting
+        if get_setting('cheats_enabled', False):
+            from utils import economy
+            if economy.consume_item(user_id, 'warn_immunity'):
+                logger.info(f"🛡️ warn_immunity: варн для {user_id} отменён (chat_id={chat_id})")
+                return 0
+    except Exception as e:
+        logger.error(f"⚠️ warn_immunity check({user_id}): {e}")
+
     data = load_warns(chat_id)
     uid_str = str(user_id)
     if uid_str not in data or not isinstance(data[uid_str], list):

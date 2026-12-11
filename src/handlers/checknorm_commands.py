@@ -199,6 +199,24 @@ def _build_preview_keyboard() -> InlineKeyboardMarkup:
     ])
 
 
+def _consume_cleanup_pass(uid) -> bool:
+    """
+    🆕 12.12.2026: пропуск чистки (расходник cleanup_pass).
+    Списываем товар только когда читы включены; иначе санкция как обычно.
+    """
+    try:
+        from utils.settings_utils import get_setting
+        if not get_setting('cheats_enabled', False):
+            return False
+        from utils import economy
+        if economy.consume_item(uid, 'cleanup_pass'):
+            logger.info(f"🎟️ cleanup_pass: {uid}")
+            return True
+    except Exception as e:
+        logger.error(f"❌ cleanup_pass check({uid}): {e}")
+    return False
+
+
 def _build_commands(admin_id: int) -> list:
     session = ACTIVE_SESSIONS.get(admin_id, {})
     selected = session.get('selected', set())
@@ -215,6 +233,8 @@ def _build_commands(admin_id: int) -> list:
     for uid, count in users_by_cat.get(CATEGORY_WARN, []):
         if uid not in selected:
             continue
+        if _consume_cleanup_pass(uid):
+            continue
         user = all_users.get(uid, {})
         username = user.get('username')
         target = f"@{username}" if username else str(uid)
@@ -222,6 +242,8 @@ def _build_commands(admin_id: int) -> list:
 
     for uid, count in users_by_cat.get(CATEGORY_BAN, []):
         if uid not in selected:
+            continue
+        if _consume_cleanup_pass(uid):
             continue
         user = all_users.get(uid, {})
         username = user.get('username')
