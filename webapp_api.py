@@ -46,7 +46,7 @@ from config import (
     get_flood_dir as _get_flood_dir,
     get_flood_system_dir as _get_flood_system_dir,
 )
-from utils.parsers import load_users as _load_users, save_users as _save_users
+from utils.parsers import load_users as _load_users, save_users as _save_users, save_json as parsers_save_json
 
 _WEBAPP_FLOOD_DIR = Path(_get_flood_dir(WEBAPP_CHAT_ID))
 _WEBAPP_FLOOD_SYS = Path(_get_flood_system_dir(WEBAPP_CHAT_ID))
@@ -780,6 +780,167 @@ async def admin_diag_action_status(request: Request, id: str = Query(...),
     if not result:
         return {"status": "pending", "id": id}
     return result
+
+
+# ============================================================
+# 🆕 11.12.2026: МЕНЕДЖЕР-БОТ (третий бот) — только через API
+# ============================================================
+
+_MANAGER_FIELDS = {
+    'cleanup_day': (int, 0, 6), 'cleanup_hour': (int, 0, 23),
+    'cleanup_duration_hours': (int, 1, 24),
+    'messages_norm': (int, 0, 10000), 'messages_norm_low': (int, 0, 10000),
+    'ai_moderation_enabled': (bool, None, None),
+    'cheats_enabled': (bool, None, None),
+    'norm_auto_message_enabled': (bool, None, None),
+    'checknorm_time_window_enabled': (bool, None, None),
+    'flood_created_at': (str, None, None),
+}
+_manager_bot_instance = None
+
+
+def _manager_token() -> str:
+    return os.getenv('MANAGER_BOT_TOKEN', '')
+
+
+def _flood_settings_path(chat_id: int) -> Path:
+    return Path(_get_flood_system_dir(chat_id)) / 'system_settings.json'
+
+
+def _manager_settings(chat_id: int) -> dict:
+    from utils.settings_utils import DEFAULT_SETTINGS
+    path = _flood_settings_path(chat_id)
+    data = read_json(path)
+    merged = dict(DEFAULT_SETTINGS)
+    if isinstance(data, dict):
+        merged.update(data)
+    merged.setdefault('flood_created_at', datetime.date.today().isoformat())
+    return merged
+
+
+def _validate_manager_settings(payload: dict) -> dict:
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="settings должен быть объектом")
+    clean = {}
+    for key, value in payload.items():
+        if key not in _MANAGER_FIELDS:
+            continue
+        typ, lo, hi = _MANAGER_FIELDS[key]
+        if typ is bool:
+            if not isinstance(value, bool):
+                raise HTTPException(status_code=400, detail=f"{key}: нужно true/false")
+            clean[key] = value
+        elif typ is int:
+            try:
+                num = int(value)
+            except (TypeError, ValueError):
+                raise HTTPException(status_code=400, detail=f"{key}: нужно число")
+            if (lo is not None and num < lo) or (hi is not None and num > hi):
+                raise HTTPException(status_code=400, detail=f"{key}: допустимо {lo}..{hi}")
+            clean[key] = num
+        else:
+            try:
+                datetime.date.fromisoformat(str(value))
+            except (ValueError, TypeError):
+                raise HTTPException(status_code=400, detail=f"{key}: нужен YYYY-MM-DD")
+            clean[key] = str(value)
+    return clean
+
+
+async def _manager_bot():
+    global _manager_bot_instance
+    token = _manager_token()
+    if not token:
+        return None
+    if _manager_bot_instance is None:
+        session = AiohttpSession(proxy=PRIORITY_PROXY) if PRIORITY_PROXY else None
+        _manager_bot_instance = Bot(token=token, session=session)
+    return _manager_bot_instance
+
+
+async def _manager_auth(authorization: str = Header(None), init_data: str = Header(None, alias="X-Telegram-Init-Data"),
+                        init_data_q: str = Query(None, alias="init_data")):
+    """Bearer (бот) или initData (WebApp, подпись токеном менеджера)."""
+    token = _manager_token()
+    if not token:
+        raise HTTPException(status_code=503, detail="MANAGER_BOT_TOKEN не задан")
+    if authorization and authorization.lower().startswith("bearer "):
+        if not hmac.compare_digest(authorization.split(" ", 1)[1], token):
+            raise HTTPException(status_code=401, detail="Неверный токен менеджера")
+        return {"mode": "bot", "user": None}
+    raw = init_data or init_data_q
+    if not raw:
+        raise HTTPException(status_code=401, detail="Нужен Bearer или X-Telegram-Init-Data")
+    if not validate_telegram_data(raw, token):
+        raise HTTPException(status_code=403, detail="Неверная подпись initData")
+    parsed = dict(parse_qsl(raw, keep_blank_values=True))
+    try:
+        user = json.loads(parsed.get("user") or "{}")
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=403, detail="Некорректный user в initData")
+    return {"mode": "webapp", "user": user}
+
+
+async def _require_creator(chat_id: int, user_id: int) -> None:
+    bot = await _manager_bot()
+    if bot is None:
+        raise HTTPException(status_code=503, detail="Менеджер-бот не настроен")
+    try:
+        member = await bot.get_chat_member(chat_id, user_id)
+    except Exception as e:
+        logger.warning(f"manager: get_chat_member {chat_id}/{user_id}: {e}")
+        raise HTTPException(status_code=403, detail="Не удалось проверить владельца чата")
+    if getattr(member, "status", None) != "creator":
+        raise HTTPException(status_code=403, detail="Только владелец чата")
+
+
+@app.get("/manager")
+async def serve_manager_webapp():
+    return FileResponse(BASE_DIR / "src" / "manager_webapp.html")
+
+
+@app.get("/api/manager/floods")
+@limiter.limit("30/minute")
+async def manager_floods(request: Request, auth: dict = Depends(_manager_auth)):
+    floods = []
+    base = DATA_DIR / "flood_personal"
+    if base.exists():
+        for item in sorted(base.iterdir()):
+            if item.is_dir() and item.name.lstrip("-").isdigit():
+                churn = int(item.name)
+                floods.append({"chat_id": churn, "title": f"Флуд {churn}"})
+    return {"floods": floods}
+
+
+@app.get("/api/manager/get_settings")
+@limiter.limit("60/minute")
+async def manager_get_settings(request: Request, chat_id: int = Query(...), auth: dict = Depends(_manager_auth)):
+    if chat_id >= 0:
+        raise HTTPException(status_code=400, detail="chat_id должен быть отрицательным")
+    if auth["mode"] == "webapp":
+        await _require_creator(chat_id, int(auth["user"].get("id", 0)))
+    return {"ok": True, "chat_id": chat_id, "settings": _manager_settings(chat_id)}
+
+
+@app.post("/api/manager/update_settings")
+@limiter.limit("30/minute")
+async def manager_update_settings(request: Request, payload: dict = Body(...), auth: dict = Depends(_manager_auth)):
+    chat_id = payload.get("chat_id")
+    try:
+        chat_id = int(chat_id)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="chat_id обязателен")
+    if chat_id >= 0:
+        raise HTTPException(status_code=400, detail="chat_id должен быть отрицательным")
+    if auth["mode"] == "webapp":
+        await _require_creator(chat_id, int(auth["user"].get("id", 0)))
+
+    updates = _validate_manager_settings(payload.get("settings") or {})
+    current = _manager_settings(chat_id)
+    current.update(updates)
+    if not parsers_save_json(_flood_settings_path(chat_id), current):
+        raise HTTPException(status_code=500, detail="Не удалось сохранить настройки")
+    return {"ok": True, "chat_id": chat_id, "settings": current}
 
 
 @app.get("/api/admin/logs", response_class=PlainTextResponse)

@@ -1,6 +1,32 @@
 
 # 📋 История изменений проекта LoezF_Bot
 
+## [16.0.0] - 2026-12-11
+
+### 🐛 Багфиксы
+- `sedrikai_bot.py`: `parse_mode='HTML'` во всех ответах с разметкой (карточки/меню/FSM тикетов).
+- `joined_at`: сначала бэкфилл по `daily_counts` (≥2 дней → now−14d), только потом «сегодня». Раньше `set_joined_at(now)` стоял до проверки и бэкфилл не срабатывал.
+- `parsers.save_json`: промежуточные retry WinError 5 → DEBUG, WARNING/CRITICAL только на финальный провал; принимает `Path`.
+
+### 🪙 Экономика
+- Все константы → `data/system/economy_config.json` (`utils/economy_config.py`): цены титулов, награды за сообщение/норму/неделю/месяц, штрафы за варн/бан.
+- Новые товары: «Иммунитет от варна» (200), «Освобождение от чистки» (300), инвентарь в профиле.
+- Тумблер «Читы» в `/settings` (default off): при выключении товары скрыты в `/shop` и WebApp, покупка/использование запрещены.
+- WebApp: `GET/PUT /api/admin/economy` (rank 1), кнопка «✏️ Экономика» с модалкой; секция «Расходники» в магазине.
+
+### 📅 Дата флуда
+- `flood_created_at` в `system_settings.json`; `/about` показывает возраст и дату; в `/settings` inline-календарь.
+
+### ⚙️ Двухполосная очередь на SQLite
+- `utils/update_queue.py` + `data/system/queue.db`: fast-команды обрабатываются сразу, тяжёлые — через очередь; шардирование по `chat_id`, 2 воркера, `feed_update(..., from_queue=True)`.
+- Антифлуд до очереди (5/2c, 20/10c), `processing→pending` при рестарте, maintenance.
+- `utils/task_queue.py` → `data/system/tasks.db` (tasks/failed/meta), публичная API сохранена; старый `task_queue.json` не читается.
+
+### ⚙️ Менеджер-бот
+- `src/manager_bot.py`, токен `MANAGER_BOT_TOKEN`, только HTTP к FastAPI.
+- Эндпоинты `/api/manager/floods|get_settings|update_settings` (Bearer или initData с HMAC менеджера + creator-check), страница `/manager` (`manager_webapp.html`).
+- Авто-онбординг: `my_chat_member` создаёт настройки флуда и шлёт кнопку «⚙️ Настроить» (deep-link).
+
 ## [15.0.3] - 2026-12-08
 
 ### 🧹 Чистые логи очереди и вотчера

@@ -185,8 +185,9 @@ def load_json(path: str, default: Any = None) -> Any:
     return data
 
 
-def save_json(path: str, data: Any, retry_delay: float = 1.0) -> bool:
-    """Атомарная запись JSON с резервной копией."""
+def save_json(path, data: Any, retry_delay: float = 1.0) -> bool:
+    """Атомарная запись JSON с резервной копией. Принимает str и Path."""
+    path = str(path)
     try:
         parent = os.path.dirname(path)
         if parent:

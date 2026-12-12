@@ -294,6 +294,9 @@ async def run_bot():
     for router in routers:
         dp.include_router(router)
     logger.info(f"✅ Зарегистрировано {len(routers)} роутеров")
+    # 🆕 11.12.2026: двухполосная очередь (fast — сразу, slow — в SQLite)
+    from utils.update_queue import QueueMiddleware
+    dp.update.outer_middleware(QueueMiddleware())
     dp.errors.register(on_error)
     dp.shutdown.register(on_shutdown)
     if os.getenv('SEDRIKAI_BOT_TOKEN'):
@@ -303,11 +306,22 @@ async def run_bot():
             logger.info("📨 Пересыльщик SedrikAI запущен")
         except Exception as e:
             logger.error(f"❌ Не удалось запустить пересыльщика: {e}")
+    if os.getenv('MANAGER_BOT_TOKEN'):
+        try:
+            from manager_bot import run_manager_bot
+            asyncio.create_task(run_manager_bot(), name="manager_bot")
+            logger.info("⚙️ Менеджер-бот запущен")
+        except Exception as e:
+            logger.error(f"❌ Не удалось запустить менеджер-бота: {e}")
+
     while True:
         try:
             if bot is None:
                 bot = await create_bot_with_proxy()
             await on_startup()
+            # 🆕 11.12.2026: воркеры очереди (шардирование по chat_id)
+            from utils.update_queue import start_workers as start_update_workers
+            _background_tasks.extend(start_update_workers(dp, bot, 2))
             try:
                 await dp.start_polling(bot, skip_updates=False)
             except ProxySSLException as ssl_error:

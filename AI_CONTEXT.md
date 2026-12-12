@@ -207,6 +207,30 @@
 
 39. **🆕 Чистка логов очереди/вотчера (08.12.2026):** битый/без-id `bot_command.json` вотчер удаляет молча (DEBUG один раз, без .bak-фолбэка). Задачи неизвестных типов (например старый `bot_control`) выкидываются из очереди в `bootstrap` и при `pop` — без WARNING и без возврата. `parsers.save_json(..., retry_delay=0.1)` + `await asyncio.sleep(0.1)` перед retry — меньше WinError 5.
 
+40. **🆕 Двухполосная очередь (11.12.2026):** апдейты идут через `dp.update.outer_middleware(QueueMiddleware)` (`utils/update_queue.py`). Fast (`/start,/help,/about,/aboutme,/menu,/hide` + алиасы, лёгкие callback'и) — сразу; slow → `data/system/queue.db` (`updates`), воркеры (2) шардируют по `chat_id` и возвращают через `dp.feed_update(bot, update, from_queue=True)`. Антифлуд до очереди: 5/2c, 20/10c. `processing→pending` при старте; maintenance чистит done>1ч.
+41. **🆕 Планировщик на SQLite:** `utils/task_queue.py` переписан на `data/system/tasks.db` (tasks/tasks_failed/meta), публичная API та же. `task_queue.json` НЕ читается (лежит как архив). Воркеры стартуют в `main.py` после `on_startup` (`start_update_workers(dp, bot, 2)`), там же `run_manager_bot`.
+42. **🆕 Экономика в JSON:** все цены/награды/штрафы — `data/system/economy_config.json` (`utils/economy_config.py`, дефолты, mtime-кэш). `economy.py` больше не держит констант. Редактор: `GET/PUT /api/admin/economy` (rank 1) + модалка в WebApp.
+43. **🆕 Читы/расходники:** `cheats_enabled` (per-flood, default False) в `/settings`. Товары `warn_immunity` (200) и `cleanup_pass` (300) — инвентарь в глобальном профиле (`warn_immunity`,`cleanup_pass`). `warns_utils.add_warn` гасит варн при иммунитете; `checknorm_commands._build_commands` гасит санкцию при `cleanup_pass`. При выключенных читах покупка/использование запрещены, в `/shop` и WebApp товары скрыты.
+44. **🆕 Дата флуда:** `flood_created_at` в `system_settings.json` (default 2026-04-12), `/about` считает возраст, в `/settings` inline-календарь (`utils/calendar_kb.py`, callbacks `settings_fldate_*`).
+45. **🆕 joined_at бэкфилл (фикс 11.12.2026):** раньше `set_joined_at(now)` вызывался ДО проверки истории → бэкфилл не срабатывал. Теперь `utils/joined_at.ensure_joined_at`: сначала earliest из `daily_counts`; если ≥2 дней → `now-14d`, иначе now. DEBUG-логи.
+46. **🆕 Менеджер-бот (11.12.2026):** `src/manager_bot.py` (третий бот, токен `MANAGER_BOT_TOKEN`), только HTTP к FastAPI. Эндпоинты `/api/manager/floods|get_settings|update_settings`: `Authorization: Bearer <MANAGER_BOT_TOKEN>` (бот) или `X-Telegram-Init-Data` (WebApp, HMAC токеном менеджера) + creator-check через `get_chat_member`. Страница `/manager` → `src/manager_webapp.html`. Онбординг: `handlers/flood_onboarding.py` (`my_chat_member`) создаёт настройки и шлёт deep-link «⚙️ Настроить».
+47. **🆕 HTML в тикетах (11.12.2026):** всем `message.answer` с тегами в `sedrikai_bot.py` добавлен `parse_mode='HTML'`.
+48. **🆕 Логи retry (11.12.2026):** промежуточные WinError 5 — DEBUG, WARNING только на финальный провал; `save_json` принимает `Path`.
+
+## 🆕 БОЛЬШОЙ БАТЧ 11.12.2026
+
+- **Баги:** HTML parse_mode во всех тикет-сообщениях; joined_at бэкфилл починен (порядок вызова); retry-логи WinError 5 → DEBUG/WARNING только на финал.
+- **Экономика:** `economy_config.json` (цены титулов, награды, штрафы), редактор в WebApp (owner), расходники `warn_immunity`/`cleanup_pass`, тумблер «Читы» в `/settings`.
+- **Дата флуда:** `/about` + календарь в `/settings`, хранение `flood_created_at`.
+- **Очередь:** SQLite `queue.db` (две полосы, шардирование по chat_id, антифлуд, feed_update) + планировщик `tasks.db`.
+- **Менеджер-бот:** третий бот, онбординг чатов, настройка через FastAPI (`/api/manager/*`, `/manager`), HMAC initData токеном менеджера.
+- **ENV:** добавить `MANAGER_BOT_TOKEN` (и опционально `WEBAPP_API_URL`, по умолчанию `http://127.0.0.1:8000`).
+
+### Новые файлы данных
+- `data/system/queue.db` (updates), `data/system/tasks.db` (tasks/failed/meta)
+- `data/system/economy_config.json`
+- `data/system/manager_bot.log`, `data/logs/manager_bot.log`
+
 ## 🧭 ЧТО ДАЛЬШЕ (после P5, 29.11.2026)
 - **Этап 5:** фоновые циклы `main.py` (авто-ресты, нормы, синк ролей, бэкапы) — цикл по всем флудам из реестра, а не только GENERAL.
 - **Мультифлуд-UI:** команда `/floods` (добавить/убрать юзера из флуда), WebApp: выбор флуда (сейчас жёстко GENERAL).
@@ -225,6 +249,7 @@
 6. **Тотальный Самоконтроль (Self-Check):** `main.py` раз в час собирает стату.
 
 ## 🗓️ История обновлений
+- **11.12.2026:** Багфиксы (HTML тикетов, joined_at, логи), экономика в JSON + расходники/читы + редактор, дата флуда с календарём, SQLite-очередь (2 полосы, шарды, антифлуд), менеджер-бот через FastAPI.
 - **08.12.2026:** Багфикс-батч: SedrikAI переведён на SUPPORT_GROUP_ID + самопроверка прав и traceback; uptime-график вместо сообщений (+stats_hourly); кнопки диагностики через отдельный watcher с результатом; маскировка личных данных для незарегистрированных.
 - **06.12.2026:** Большой апдейт: /help актуализирован, WebApp-диагностика (графики/действия/искры), последовательная очередь задач (все циклы main.py перенесены), расписание чистки, joined_at бэкфилл, встроенный пересыльщик SedrikAI + тикеты.
 - **05.12.2026:** economy переведена на глобальные данные: новые `parsers.load_users_global/get_user_global/save_users_global`, из `economy.*` убран `chat_id`, обновлены вызовы в `chat_member`, `economy_commands`, `webapp_api`. Экономика больше не требует membership во флуде.
