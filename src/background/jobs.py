@@ -19,7 +19,10 @@ from utils import parsers
 from utils import status as bot_status
 from utils import stats_tracker
 from utils.backup_utils import create_backup
-from utils.settings_utils import get_setting, get_tts_mode, get_tts_voice
+from utils.settings_utils import (
+    get_setting, get_tts_mode, get_tts_voice, load_settings, save_settings,
+)
+from utils import cleanup_reminders as cr
 from utils.time_utils import now_msk
 
 logger = logging.getLogger(__name__)
@@ -417,25 +420,109 @@ async def birthday_group(payload, ctx):
 
 
 async def cleanup_tick(payload, ctx):
-    """Напоминание админам в начале окна чистки (по настройкам)."""
+    """🆕 12.12.2026: строго 3 напоминания за окно (start/mid/final) + «Скип»."""
     bot = _bot(ctx)
     if not bot:
         return
     try:
+        if not get_setting("checknorm_time_window_enabled", True):
+            return
+
         day = int(get_setting("cleanup_day", 5))
         hour = int(get_setting("cleanup_hour", 20))
         now = now_msk()
-        if now.weekday() != day or now.hour != hour:
+
+        settings = load_settings()
+        state = cr.get_state(settings)
+
+        if not cr.is_in_window(now, day, hour):
+            if state.get("window_start") is not None:
+                cr.apply_reset(settings)
+                save_settings(settings)
+                logger.debug("cleanup reminder: reset (вне окна)")
             return
 
-        marker = f"{now.date().isoformat()}-{hour}"
-        if get_setting("cleanup_last_notified") == marker:
+        window_start = cr.window_start_for(now, hour).isoformat()
+        if state.get("window_start") != window_start:
+            state = cr.start_window(settings, hour, now)
+            save_settings(settings)
+            logger.info(f"🧹 cleanup reminder: new window {window_start}")
+
+        if state.get("skipped"):
+            logger.debug("cleanup reminder: skipped")
             return
 
-        text = f"🧹 <b>Началось окно чистки ({hour:02d}:00–{(hour + 1) % 24:02d}:00 МСК)!</b>\n\nЗапустите /checknorm."
-        if ADMIN_GROUP_ID:
-            await bot.send_message(ADMIN_GROUP_ID, text, parse_mode="HTML")
-        set_setting("cleanup_last_notified", marker)
-        logger.info(f"🧹 Напоминание о чистке отправлено ({marker})")
+        elapsed = cr.elapsed_minutes(now, hour)
+        stage = cr.stage_for(elapsed)
+        if stage is None:
+            return
+
+        flags = {
+            "start": "notified_start",
+            "mid": "notified_mid",
+            "final": "notified_final",
+        }
+        flag = flags[stage]
+        if state.get(flag):
+            return
+
+        sent = await _send_cleanup_stage(bot, stage, hour)
+        if sent <= 0:
+            logger.warning(f"⚠️ cleanup reminder stage={stage}: не отправлено")
+            return
+
+        state[flag] = True
+        settings[cr.REMINDER_KEY] = state
+        save_settings(settings)
+        logger.info(
+            f"🧹 cleanup reminder stage={stage} sent "
+            f"(window={window_start}, elapsed={elapsed}m, targets={sent})"
+        )
     except Exception as e:
-        logger.error(f"❌ Ошибка cleanup_tick: {e}")
+        logger.exception(f"❌ Ошибка cleanup_tick: {e}")
+
+
+def _cleanup_targets():
+    """Куда шлём: админ-группа, иначе ЛС админам rank 1-2."""
+    if ADMIN_GROUP_ID:
+        return [(ADMIN_GROUP_ID, True)]
+    try:
+        from utils.admin_utils import load_admins
+        return [(int(a['id']), False) for a in load_admins() if a.get('rank') in (1, 2)]
+    except Exception:
+        return []
+
+
+def _cleanup_text(stage: str, hour: int) -> str:
+    if stage == "start":
+        return (
+            f"🧹 <b>Началось окно чистки ({hour:02d}:00–{(hour + 1) % 24:02d}:00 МСК)!</b>\n\n"
+            "Запустите /checknorm."
+        )
+    if stage == "mid":
+        return (
+            "⏳ <b>Середина чистки</b>\n\n"
+            "Половина окна прошла. Успейте запустить /checknorm."
+        )
+    return (
+        "⏰ <b>Осталось 15 минут до конца чистки!</b>\n\n"
+        "Последний шанс запустить /checknorm."
+    )
+
+
+async def _send_cleanup_stage(bot, stage: str, hour: int) -> int:
+    text = _cleanup_text(stage, hour)
+    sent = 0
+    for target, is_group in _cleanup_targets():
+        keyboard = None
+        if stage == "mid":
+            from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+            keyboard = InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="⏭ Скип", callback_data=f"cleanup_skip_{target}")
+            ]])
+        try:
+            await bot.send_message(target, text, parse_mode="HTML", reply_markup=keyboard)
+            sent += 1
+        except Exception as e:
+            logger.error(f"❌ cleanup reminder {stage}: {target}: {e}")
+    return sent

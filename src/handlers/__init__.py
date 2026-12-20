@@ -15,6 +15,7 @@ from .checknorm_commands import router as checknorm_router
 from .economy_commands import router as economy_router
 from .chat_member import router as chat_member_router
 from .flood_onboarding import router as flood_onboarding_router
+from .cleanup_reminders import router as cleanup_reminders_router
 from .petitions import router as petitions_router
 
 routers = [
@@ -35,6 +36,7 @@ routers = [
     economy_router,
     chat_member_router,
     flood_onboarding_router,
+    cleanup_reminders_router,
     petitions_router,
 ]
 

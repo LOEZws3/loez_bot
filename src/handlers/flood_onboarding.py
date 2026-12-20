@@ -71,19 +71,47 @@ def build_manager_deep_link(username: str, chat_id: int) -> str:
 
 
 async def _get_manager_username(bot: Bot) -> str | None:
-    """Username менеджер-бота (кэш в модуле). Ошибки/пусто → None."""
+    """
+    Username менеджер-бота (кэш). 🆕 12.12.2026: если событие пришло основному
+    боту — резолвим username через отдельный Bot(MANAGER_BOT_TOKEN).get_me().
+    """
     global _manager_username
     if _manager_username:
         return _manager_username
+
+    if getattr(bot, 'token', '') == MANAGER_BOT_TOKEN:
+        try:
+            me = await bot.get_me()
+        except Exception as e:
+            logger.error(f"❌ Онбординг: get_me не удался: {type(e).__name__}: {e}")
+            return None
+        if getattr(me, 'username', None):
+            _manager_username = me.username
+        return _manager_username
+
+    if not MANAGER_BOT_TOKEN:
+        logger.warning("⚠️ Онбординг: MANAGER_BOT_TOKEN не задан — username менеджера неизвестен")
+        return None
+
+    temp_bot = None
     try:
-        me = await bot.get_me()
+        from aiogram import Bot as _Bot
+        from aiogram.client.session.aiohttp import AiohttpSession
+        from config import PRIORITY_PROXY, USE_PROXY
+
+        session = AiohttpSession(proxy=PRIORITY_PROXY) if (USE_PROXY and PRIORITY_PROXY) else None
+        temp_bot = _Bot(token=MANAGER_BOT_TOKEN, session=session)
+        me = await temp_bot.get_me()
+        if getattr(me, 'username', None):
+            _manager_username = me.username
     except Exception as e:
-        logger.error(f"❌ Онбординг: get_me не удался: {type(e).__name__}: {e}")
-        return None
-    if not getattr(me, 'username', None):
-        logger.warning("⚠️ Онбординг: у менеджер-бота нет username")
-        return None
-    _manager_username = me.username
+        logger.error(f"❌ Онбординг: не удалось получить username менеджера: {type(e).__name__}: {e}")
+    finally:
+        if temp_bot is not None:
+            try:
+                await temp_bot.session.close()
+            except Exception:
+                pass
     return _manager_username
 
 
@@ -91,11 +119,6 @@ async def send_onboarding_message(bot: Bot, chat_id: int) -> None:
     """Сообщение «Я подключён!» + кнопка-ссылка в менеджера."""
     if not MANAGER_BOT_TOKEN:
         logger.warning("⚠️ Онбординг: MANAGER_BOT_TOKEN не задан — сообщение не шлю")
-        return
-
-    # Событие должно прийти от менеджер-бота, иначе username будет чужой
-    if getattr(bot, 'token', '') != MANAGER_BOT_TOKEN:
-        logger.info("ℹ️ Онбординг: событие не от менеджер-бота — сообщение не шлю")
         return
 
     username = await _get_manager_username(bot)

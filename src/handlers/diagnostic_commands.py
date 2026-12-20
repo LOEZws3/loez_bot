@@ -593,8 +593,30 @@ async def diag_restart(callback: CallbackQuery):
         await callback.message.edit_text(f"<pre>{banner}</pre>", parse_mode="HTML")
     except Exception:
         pass
-    await asyncio.sleep(1.5)
-    os.execl(sys.executable, sys.executable, *sys.argv)
+    # 🆕 12.12.2026: не os.execl (на Windows OSError 12), а команда для watcher'а
+    try:
+        from utils.bot_command_watcher import submit, _free_space_bytes, MIN_FREE_BYTES
+
+        free = _free_space_bytes()
+        if free is not None and free < MIN_FREE_BYTES:
+            await callback.message.edit_text(
+                "<pre>⚠️ МАЛО МЕСТА НА ДИСКЕ\n"
+                f"Свободно: {free / 1024 / 1024:.0f} МБ (нужно ≥ 500 МБ)\n"
+                "Перезапуск может не сработать.</pre>",
+                parse_mode="HTML",
+            )
+        submit("restart_bot", actor.id)
+        logger.info("🔄 Команда restart_bot отправлена watcher'у")
+        try:
+            await callback.message.edit_text(
+                "🔄 <b>Бот перезапускается...</b>\n\nWatcher выполнит перезапуск за пару секунд.",
+                parse_mode="HTML",
+            )
+        except Exception:
+            pass
+    except Exception as e:
+        logger.error(f"❌ Не удалось поставить restart_bot: {e}")
+        await _safe_answer(callback, f"❌ Ошибка: {e}", show_alert=True)
 
 # 🆕 ОБРАБОТЧИК ПЕРЕЗАПУСКА WEBAPP API
 @router.callback_query(F.data == "diag_restart_api")

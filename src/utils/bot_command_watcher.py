@@ -13,6 +13,7 @@ import asyncio
 import json
 import logging
 import os
+import subprocess
 import sys
 import time
 import uuid
@@ -27,6 +28,7 @@ COMMAND_FILE = os.path.join(DATA_DIR, "system", "bot_command.json")
 RESULT_FILE = os.path.join(DATA_DIR, "system", "bot_command_result.json")
 
 POLL_INTERVAL = 2
+MIN_FREE_BYTES = 500 * 1024 * 1024  # 500 МБ перед перезапуском
 STALE_SECONDS = 120
 ACTIONS = ("backup", "clear_cache", "fix_integrity", "selfcheck", "restart_bot", "shutdown")
 
@@ -128,6 +130,41 @@ def _clear_command():
         logger.warning(f"⚠️ Не удалил bot_command.json: {e}")
 
 
+def _free_space_bytes():
+    """Свободно на системном диске (C: на Windows). None — не удалось узнать."""
+    try:
+        import psutil
+        path = 'C:\\' if os.name == 'nt' else '/'
+        return int(psutil.disk_usage(path).free)
+    except Exception as e:
+        logger.warning(f"⚠️ Не удалось проверить свободное место: {type(e).__name__}: {e}")
+        return None
+
+
+def _disk_warning() -> str:
+    free = _free_space_bytes()
+    if free is None:
+        return ''
+    if free < MIN_FREE_BYTES:
+        logger.warning(f"⚠️ Мало места на диске: {free / 1024 / 1024:.0f} МБ (< 500 МБ)")
+        return '⚠️ Мало места на диске, перезапуск может не сработать'
+    logger.info(f"💾 Свободно на диске: {free / 1024 / 1024:.0f} МБ")
+    return ''
+
+
+def _spawn_new_process() -> None:
+    """Новый процесс без os.execl (на Windows execl падает с OSError 12)."""
+    argv = [sys.executable, *sys.argv]
+    kwargs = {'cwd': os.getcwd(), 'close_fds': False}
+    if os.name == 'nt':
+        flags = 0
+        flags |= getattr(subprocess, 'CREATE_NEW_CONSOLE', 0)
+        flags |= getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0)
+        kwargs['creationflags'] = flags
+    logger.info(f"🚀 Запуск нового процесса: {argv}")
+    subprocess.Popen(argv, **kwargs)
+
+
 def _fix_integrity() -> int:
     users = parsers.load_users(GENERAL_CHAT_ID)
     roles = parsers.load_roles_status(GENERAL_CHAT_ID)
@@ -148,7 +185,7 @@ def _fix_integrity() -> int:
     return fixed
 
 
-async def _execute(command: dict):
+async def _execute(command: dict, bot=None):
     action_id = command["id"]
     action = command["action"]
 
@@ -180,15 +217,37 @@ async def _execute(command: dict):
 
     if action in ("restart_bot", "shutdown"):
         # сначала результат (WebApp должен успеть увидеть), потом действие
-        payload = _write_result(
-            action_id, action, "ok",
-            "Перезапуск бота..." if action == "restart_bot" else "Остановка бота...",
-        )
-        await asyncio.sleep(0.5)
+        disk_warning = _disk_warning() if action == "restart_bot" else ''
+        message = "Перезапуск бота..." if action == "restart_bot" else "Остановка бота..."
+        if disk_warning:
+            message = f"{message} {disk_warning}"
+        payload = _write_result(action_id, action, "ok", message)
+
         if action == "restart_bot":
-            logger.warning("🔄 WebApp: перезапуск бота")
-            os.execl(sys.executable, sys.executable, *sys.argv)
+            logger.warning("🔄 WebApp: перезапуск бота (subprocess)")
+            # мягко закрываем polling, чтобы не было 409 Conflict у нового процесса
+            if bot is not None:
+                try:
+                    await bot.session.close()
+                    logger.info("🛑 Сессия старого бота закрыта")
+                except Exception as e:
+                    logger.warning(f"⚠️ Не удалось закрыть сессию: {e}")
+            await asyncio.sleep(0.5)
+            try:
+                _spawn_new_process()
+            except Exception as e:
+                logger.exception(f"❌ Не удалось запустить новый процесс: {e}")
+                _write_result(action_id, action, "error", f"Запуск не удался: {type(e).__name__}: {e}")
+                return _write_result(action_id, action, "error", str(e))
+            await asyncio.sleep(0.5)
+            os._exit(0)
+
         logger.warning("🛑 WebApp: остановка бота")
+        if bot is not None:
+            try:
+                await bot.session.close()
+            except Exception:
+                pass
         os._exit(0)
         return payload
 
@@ -204,7 +263,7 @@ async def bot_command_loop(bot=None):
             if command:
                 _clear_command()
                 try:
-                    await _execute(command)
+                    await _execute(command, bot)
                 except Exception as e:
                     logger.exception(f"❌ Ошибка выполнения команды {command.get('action')}")
                     _write_result(

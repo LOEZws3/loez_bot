@@ -231,6 +231,11 @@
 - `data/system/economy_config.json`
 - `data/system/manager_bot.log`, `data/logs/manager_bot.log`
 
+49. **🆕 Manager floods/диагностика (12.12.2026):** `/start` менеджера логирует HTTP-код/тело `GET /api/manager/floods` и статусы `get_chat_member(chat, user)`/`(chat, bot)`; при `ApiError` — честное «Не могу получить список чатов», при пустом списке — «добавь меня», при не-creator — «🔒 не владелец». `_manager_token()` нормализует кавычки/пробелы (оба процесса), лог fingerprint (`len`, `sha256[:8]`). API floods = `data/flood_personal/*` + опциональный `data/system/floods_registry.json`, дедуп, только отрицательные id.
+50. **🆕 Онбординг (12.12.2026):** `handlers/flood_onboarding.py` живёт на ОСНОВНОМ диспетчере (в менеджере его НЕТ). Основной бот при добавлении в чат создаёт dirs/настройки и шлёт кнопку «⚙️ Настроить»; username менеджера резолвится через отдельный `Bot(MANAGER_BOT_TOKEN).get_me()` (кэш).
+51. **🆕 Напоминания о чистке (12.12.2026):** `system_settings.json → cleanup_reminder` `{window_start, notified_start, notified_mid, notified_final, skipped}` (общий путь у `cleanup_tick` и callback «⏭ Скип», `utils/cleanup_reminders.py`). Этапы: start (0 мин), mid (30, +кнопка `cleanup_skip_<target>`), final (45). Флаги сбрасываются при смене окна/дня/после конца; при ошибке отправки флаг не ставится. Старый `cleanup_last_notified` не читается.
+
+52. **🆕 Перезапуск бота на Windows (12.12.2026):** `os.execl` убран (падал `OSError 12`). `diag_restart` и WebApp-кнопка только кладут `restart_bot` в `bot_command.json`; watcher закрывает сессию, запускает новый процесс через `subprocess.Popen([sys.executable, *sys.argv], creationflags=CREATE_NEW_CONSOLE|CREATE_NEW_PROCESS_GROUP)` и делает `os._exit(0)`. Перед этим `psutil.disk_usage('C:')` — <500 МБ → предупреждение юзеру/в result.
 ## 🧭 ЧТО ДАЛЬШЕ (после P5, 29.11.2026)
 - **Этап 5:** фоновые циклы `main.py` (авто-ресты, нормы, синк ролей, бэкапы) — цикл по всем флудам из реестра, а не только GENERAL.
 - **Мультифлуд-UI:** команда `/floods` (добавить/убрать юзера из флуда), WebApp: выбор флуда (сейчас жёстко GENERAL).

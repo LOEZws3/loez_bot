@@ -800,7 +800,18 @@ _manager_bot_instance = None
 
 
 def _manager_token() -> str:
-    return os.getenv('MANAGER_BOT_TOKEN', '')
+    """🆕 12.12.2026: нормализуем кавычки/пробелы из .env."""
+    raw = os.getenv('MANAGER_BOT_TOKEN', '') or ''
+    token = raw.strip().strip('"').strip("'").strip()
+    if token != raw:
+        logger.warning("manager: MANAGER_BOT_TOKEN содержал пробелы/кавычки — нормализован")
+    return token
+
+
+def _token_fingerprint(token: str) -> str:
+    if not token:
+        return 'empty'
+    return f"len={len(token)}, sha8={hashlib.sha256(token.encode()).hexdigest()[:8]}"
 
 
 def _flood_settings_path(chat_id: int) -> Path:
@@ -865,8 +876,13 @@ async def _manager_auth(authorization: str = Header(None), init_data: str = Head
     if not token:
         raise HTTPException(status_code=503, detail="MANAGER_BOT_TOKEN не задан")
     if authorization and authorization.lower().startswith("bearer "):
-        if not hmac.compare_digest(authorization.split(" ", 1)[1], token):
-            raise HTTPException(status_code=401, detail="Неверный токен менеджера")
+        provided = authorization.split(" ", 1)[1]
+        if not hmac.compare_digest(provided, token):
+            logger.warning(
+                f"manager auth: неверный Bearer (expected[{_token_fingerprint(token)}], "
+                f"got[{_token_fingerprint(provided)}])"
+            )
+            raise HTTPException(status_code=401, detail="Неверный токен менеджера (сверь MANAGER_BOT_TOKEN в .env)")
         return {"mode": "bot", "user": None}
     raw = init_data or init_data_q
     if not raw:
@@ -902,13 +918,46 @@ async def serve_manager_webapp():
 @app.get("/api/manager/floods")
 @limiter.limit("30/minute")
 async def manager_floods(request: Request, auth: dict = Depends(_manager_auth)):
-    floods = []
+    """🆕 12.12.2026: dirs основного бота + реестр, дедуп; не зависим от my_chat_member."""
+    found = {}
+
     base = DATA_DIR / "flood_personal"
+    dirs_count = 0
     if base.exists():
         for item in sorted(base.iterdir()):
             if item.is_dir() and item.name.lstrip("-").isdigit():
-                churn = int(item.name)
-                floods.append({"chat_id": churn, "title": f"Флуд {churn}"})
+                try:
+                    chat_id = int(item.name)
+                except ValueError:
+                    continue
+                if chat_id >= 0:
+                    continue
+                found[chat_id] = {"chat_id": chat_id, "title": f"Флуд {chat_id}"}
+                dirs_count += 1
+
+    registry_count = 0
+    registry_file = DATA_DIR / "system" / "floods_registry.json"
+    registry = read_json(registry_file)
+    if isinstance(registry, dict):
+        for raw_id, info in registry.items():
+            try:
+                chat_id = int(raw_id)
+            except (TypeError, ValueError):
+                continue
+            if chat_id >= 0:
+                continue
+            title = None
+            if isinstance(info, dict):
+                title = info.get("title") or info.get("name")
+            found.setdefault(chat_id, {"chat_id": chat_id, "title": title or f"Флуд {chat_id}"})
+            if isinstance(info, dict) and info.get("title"):
+                found[chat_id]["title"] = info["title"]
+            registry_count += 1
+
+    floods = [found[key] for key in sorted(found)]
+    logger.info(
+        f"manager floods: dirs={dirs_count}, registry={registry_count}, total={len(floods)}"
+    )
     return {"floods": floods}
 
 

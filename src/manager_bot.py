@@ -64,6 +64,31 @@ if not any(
 
 API_TIMEOUT = 10
 RECONNECT_DELAY = 10
+
+
+class ApiError(RuntimeError):
+    """Ошибка FastAPI: код + тело (для честных сообщений юзеру)."""
+
+    def __init__(self, status: int, body: str):
+        self.status = status
+        self.body = body
+        super().__init__(f"HTTP {status}: {body[:200]}")
+
+
+def _manager_token() -> str:
+    """🆕 12.12.2026: убираем кавычки/пробелы из .env, логируем fingerprint."""
+    raw = (MANAGER_BOT_TOKEN or '')
+    token = raw.strip().strip('"').strip("'").strip()
+    if token != raw:
+        logger.warning("⚠️ MANAGER_BOT_TOKEN содержал пробелы/кавычки — нормализован")
+    return token
+
+
+def _token_fingerprint(token: str) -> str:
+    if not token:
+        return 'empty'
+    import hashlib
+    return f"len={len(token)}, sha8={hashlib.sha256(token.encode()).hexdigest()[:8]}"
 DAY_NAMES = ('Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс')
 
 router = Router(name='manager_bot')
@@ -78,46 +103,59 @@ def _api_url(path: str) -> str:
 
 async def _api_request(method: str, path: str,
                        params: Optional[dict] = None,
-                       data: Optional[dict] = None) -> Optional[dict]:
-    """Единая точка запросов к FastAPI. Возвращает dict или None."""
+                       data: Optional[dict] = None,
+                       strict: bool = False) -> Optional[dict]:
+    """Запрос к FastAPI. strict=True → любая ошибка бросает ApiError."""
     url = _api_url(path)
-    headers = {'Authorization': f'Bearer {MANAGER_BOT_TOKEN}'}
+    token = _manager_token()
+    headers = {'Authorization': f'Bearer {token}'}
+    logger.info(f"→ API {method} {path} params={params} token[{_token_fingerprint(token)}]")
     timeout = aiohttp.ClientTimeout(total=API_TIMEOUT)
     try:
         async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.request(method, url, params=params, json=data,
                                        headers=headers) as resp:
                 text = await resp.text()
+                logger.info(f"← API {method} {path} HTTP {resp.status}: {text[:300]!r}")
                 if resp.status != 200:
-                    logger.error(
-                        f"❌ API {method} {path} → HTTP {resp.status}: {text[:500]}"
-                    )
+                    if strict:
+                        raise ApiError(resp.status, text[:300])
                     return None
                 try:
                     payload = json.loads(text)
                 except (json.JSONDecodeError, ValueError) as parse_error:
-                    logger.error(
-                        f"❌ API {method} {path}: не JSON ({parse_error}): {text[:300]}"
-                    )
+                    logger.error(f"❌ API {method} {path}: не JSON ({parse_error}): {text[:300]}")
+                    if strict:
+                        raise ApiError(resp.status, f"не JSON: {text[:200]}")
                     return None
                 return payload if isinstance(payload, dict) else {'data': payload}
+    except ApiError:
+        raise
     except asyncio.TimeoutError:
         logger.error(f"❌ API {method} {path}: таймаут {API_TIMEOUT} с")
+        if strict:
+            raise ApiError(0, f"таймаут {API_TIMEOUT} c")
         return None
     except aiohttp.ClientError as e:
         logger.error(f"❌ API {method} {path}: сетевая ошибка: {type(e).__name__}: {e}")
+        if strict:
+            raise ApiError(0, f"сеть: {type(e).__name__}: {e}")
         return None
     except Exception as e:
         logger.exception(f"❌ API {method} {path}: неожиданная ошибка: {e}")
+        if strict:
+            raise ApiError(0, f"{type(e).__name__}: {e}")
         return None
 
 
-async def _api_get(path: str, params: Optional[dict] = None) -> Optional[dict]:
-    return await _api_request('GET', path, params=params)
+async def _api_get(path: str, params: Optional[dict] = None,
+                   strict: bool = False) -> Optional[dict]:
+    return await _api_request('GET', path, params=params, strict=strict)
 
 
-async def _api_post(path: str, data: Optional[dict] = None) -> Optional[dict]:
-    return await _api_request('POST', path, data=data)
+async def _api_post(path: str, data: Optional[dict] = None,
+                    strict: bool = False) -> Optional[dict]:
+    return await _api_request('POST', path, data=data, strict=strict)
 
 
 # ======================== ХЕЛПЕРЫ ========================
@@ -262,18 +300,38 @@ def build_floods_keyboard(floods: list[dict]) -> InlineKeyboardMarkup:
 
 
 async def _load_owned_floods(bot: Bot, user_id: int) -> list[dict]:
-    """GET /api/manager/floods + фильтр по creator (ошибки get_chat_member молча)."""
-    data = await _api_get('/api/manager/floods')
+    """🆕 12.12.2026: GET floods (strict) + fallback-скан creator/бота с логами."""
+    data = await _api_get('/api/manager/floods', strict=True)
     floods = _normalize_floods(data)
+    logger.info(f"manager: API floods → {len(floods)} чат(ов)")
 
     owned = []
     for flood in floods:
         chat_id = _int_or_none(flood.get('chat_id'))
         if chat_id is None or chat_id >= 0:
             continue
-        if await _is_creator(bot, chat_id, user_id):
-            flood['chat_id'] = chat_id
-            owned.append(flood)
+        try:
+            user_member = await bot.get_chat_member(chat_id, user_id)
+            user_status = getattr(user_member, 'status', 'unknown')
+        except Exception as e:
+            logger.warning(f"manager: get_chat_member({chat_id}, user={user_id}) fail: {type(e).__name__}: {e}")
+            user_status = 'error'
+        try:
+            bot_member = await bot.get_chat_member(chat_id, bot.id)
+            bot_status = getattr(bot_member, 'status', 'unknown')
+        except Exception as e:
+            logger.warning(f"manager: get_chat_member({chat_id}, bot={bot.id}) fail: {type(e).__name__}: {e}")
+            bot_status = 'error'
+
+        logger.info(f"manager: chat {chat_id}: user={user_status}, bot={bot_status}")
+        if user_status != 'creator':
+            logger.info(f"manager: {chat_id} пропущен — юзер не creator ({user_status})")
+            continue
+        if bot_status not in ('administrator', 'creator', 'member'):
+            logger.info(f"manager: {chat_id} пропущен — бот не в чате ({bot_status})")
+            continue
+        flood['chat_id'] = chat_id
+        owned.append(flood)
     return owned
 
 
@@ -326,22 +384,43 @@ async def cmd_start(message: Message) -> None:
         return
 
     if chat_id is not None:
-        if not await _is_creator(message.bot, chat_id, user_id):
+        try:
+            bot_member = await message.bot.get_chat_member(chat_id, message.bot.id)
+            bot_status = getattr(bot_member, 'status', 'unknown')
+        except Exception as e:
+            logger.warning(f"manager: deep-link бот не в чате {chat_id}: {type(e).__name__}: {e}")
+            bot_status = 'error'
+        if bot_status not in ('administrator', 'creator', 'member'):
             await message.answer(
-                "⛔ Настраивать может только владелец чата.\n\n"
-                "Попроси владельца открыть настройки."
+                "⚠️ Меня нет в этом чате (или я кикнут). Добавь меня заново."
             )
+            return
+        if not await _is_creator(message.bot, chat_id, user_id):
+            await message.answer("🔒 Ты не владелец этого чата.")
             return
         await _send_settings_card(message.bot, chat_id, user_id)
         return
 
-    owned = await _load_owned_floods(message.bot, user_id)
+    try:
+        owned = await _load_owned_floods(message.bot, user_id)
+    except ApiError as e:
+        logger.error(f"manager: floods API error: {e.status} {e.body}")
+        await message.answer(
+            "⚠️ <b>Не могу получить список чатов</b>\n\n"
+            f"FastAPI ответил: HTTP {e.status}\n"
+            "Проверь WEBAPP_API_URL, MANAGER_BOT_TOKEN (в обоих процессах) и логи "
+            "manager_bot.log.",
+            parse_mode='HTML',
+        )
+        return
+
     if not owned:
         await message.answer(
             "👋 Я — менеджер настроек флудов.\n\n"
             "Пока не вижу чатов, где ты владелец.\n\n"
             "👉 <b>Добавь меня в свой чат</b> и дай права администратора — "
-            "я пришлю кнопку настройки.",
+            "я пришлю кнопку настройки.\n\n"
+            "<i>Если чат уже есть — проверь, что ты creator и бот не кикнут.</i>",
             parse_mode='HTML',
         )
         return
@@ -398,12 +477,7 @@ def create_dispatcher() -> Dispatcher:
     dp = Dispatcher()
     dp.include_router(router)
 
-    # Авто-онбординг при добавлении бота в чат (тот же роутер, что у основного бота)
-    try:
-        from handlers.flood_onboarding import router as onboarding_router
-        dp.include_router(onboarding_router)
-    except Exception as e:
-        logger.error(f"⚠️ Manager: онбординг не подключён: {e}")
+    # 🆕 12.12.2026: онбординг живёт на ОСНОВНОМ боте (handlers/flood_onboarding.py)
 
     dp.errors.register(_on_error)
     return dp
@@ -455,4 +529,5 @@ __all__ = [
     '_is_creator',
     '_api_get',
     '_api_post',
+    'ApiError',
 ]
