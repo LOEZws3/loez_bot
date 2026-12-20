@@ -47,6 +47,10 @@ def load_users(chat_id: int = None) -> list:
             'coins': float(info.get('coins', 0.0)),
             'purchased_title': info.get('purchased_title'),
             'fire_anim_disabled': bool(info.get('fire_anim_disabled', False)),
+            'consent_given': bool(info.get('consent_given', False)),
+            'consent_date': info.get('consent_date'),
+            'consent_version': info.get('consent_version'),
+            'policy_notice_version': info.get('policy_notice_version'),
         })
     return result
 
@@ -77,6 +81,10 @@ def save_users(users: list, chat_id: int = None) -> bool:
             'coins': float(u.get('coins', 0.0)),
             'purchased_title': u.get('purchased_title'),
             'fire_anim_disabled': bool(u.get('fire_anim_disabled', False)),
+            'consent_given': bool(u.get('consent_given', False)),
+            'consent_date': u.get('consent_date'),
+            'consent_version': u.get('consent_version'),
+            'policy_notice_version': u.get('policy_notice_version'),
         }
     return parsers.save_users(data, chat_id)
 
@@ -212,6 +220,26 @@ def set_agreed_to_privacy(user_id: int, value: bool = True, chat_id: int = None)
     res = parsers.save_users(users, chat_id)
     parsers.clear_cache(None)
     return res
+
+
+def set_consent(user_id: int, version: str = "2.0", agreed: bool = True,
+                chat_id: int = None, notice: bool = False) -> bool:
+    """🆕 20.12.2026: фиксирует явное согласие (Закон РБ №99-З)."""
+    import datetime as _dt
+    users = parsers.load_users_global()
+    uid_str = str(user_id)
+    if uid_str not in users:
+        return False
+    user = users[uid_str]
+    user['agreed_to_privacy'] = bool(agreed)
+    user['consent_given'] = bool(agreed)
+    user['consent_version'] = version
+    user['consent_date'] = _dt.datetime.now().isoformat(timespec="seconds")
+    if notice:
+        user['policy_notice_version'] = version
+    ok = parsers.save_users_global(users)
+    parsers.clear_cache(None)
+    return ok
 
 
 def set_fully_registered(user_id: int, value: bool = True, chat_id: int = None) -> bool:

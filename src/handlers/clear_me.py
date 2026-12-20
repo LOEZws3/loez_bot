@@ -85,43 +85,41 @@ def _free_role(user_id: int) -> str:
 
 async def _do_clear(bot, user_id: int) -> dict:
     """
-    Полная очистка данных юзера.
-    Возвращает отчёт: {'role': ..., 'requests': N, 'rest': bool, 'unsub': bool}
+    Полная очистка данных через privacy_utils.delete_user_data (Закон РБ №99-З).
+    Возвращает отчёт в прежнем формате для FSM-ответов.
     """
-    report = {'role': '', 'requests': 0, 'rest': False, 'unsub': False}
+    from utils.privacy_utils import delete_user_data
 
-    # 1. Удаляем из users.json
-    remove_user(user_id)
+    raw = delete_user_data(user_id)
+    removed = len(raw.get('deleted_from') or [])
+    report = {
+        'role': ', '.join(raw.get('released_roles') or []),
+        'requests': removed,
+        'rest': any('rest' in path.lower() for path in (raw.get('deleted_from') or [])),
+        'unsub': any('unsubscrib' in path.lower() for path in (raw.get('deleted_from') or [])),
+        'raw': raw,
+    }
 
-    # 2. Удаляем из admins.json (если был)
-    admins = load_admins()
-    new_admins = [a for a in admins if a['id'] != user_id]
-    if len(new_admins) != len(admins):
-        save_admins(new_admins)
+    # Дополнительно: админы (на случай отдельного файла) и снятие тега в чате
+    try:
+        admins = load_admins()
+        new_admins = [a for a in admins if a['id'] != user_id]
+        if len(new_admins) != len(admins):
+            save_admins(new_admins)
+    except Exception as e:
+        logger.error(f"ClearMe admins: {e}")
 
-    # 3. Освобождаем роль
-    report['role'] = _free_role(user_id)
-
-    # 4. Удаляем заявки на роли
-    report['requests'] = _delete_requests(user_id)
-
-    # 5. Удаляем заявку на рест
-    report['rest'] = _delete_rest_request(user_id)
-
-    # 6. Удаляем отписку от калов
-    report['unsub'] = _delete_unsubscribed(user_id)
-
-    # 7. Снимаем тег в чате (БЕЗОПАСНО: ловим ошибку, если нет права can_manage_tags)
     try:
         await bot.set_chat_member_tag(chat_id=GENERAL_CHAT_ID, user_id=user_id, tag=None)
         logger.info(f"🏷️ Снят тег у {user_id}")
     except TelegramBadRequest as e:
-        logger.warning(f"⚠️ Не удалось снять тег у {user_id} (проверь право can_manage_tags у бота): {e}")
+        logger.warning(f"⚠️ Не удалось снять тег у {user_id}: {e}")
     except Exception as e:
         logger.error(f"❌ Ошибка при снятии тега у {user_id}: {e}")
 
-    logger.info(f"🧹 CLEARME {user_id}: role={report['role']}, requests={report['requests']}, rest={report['rest']}, unsub={report['unsub']}")
+    logger.info(f"🧹 CLEARME {user_id}: удалено мест={removed}, ошибок={len(raw.get('errors') or [])}")
     return report
+
 
 # ======================== КОМАНДА /CLEARME ========================
 

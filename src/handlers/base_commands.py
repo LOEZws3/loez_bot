@@ -37,7 +37,7 @@ from utils.admin_utils import get_admin_rank, is_admin, load_admins
 from utils.user_utils import (
     load_users, get_users_count, get_user_by_id, get_role_stats,
     set_birthday, get_birthday, set_notify_norm, get_notify_norm,
-    get_changes_count, add_user, set_agreed_to_privacy
+    get_changes_count, add_user, set_agreed_to_privacy, set_consent
 )
 from utils.requests_utils import get_request_by_user_id, get_pending_count
 from utils.role_utils import (
@@ -143,25 +143,47 @@ async def cmd_start(message: Message):
         return
 
     user = get_user_by_id(user_id)
-    
-    # ⚠️ ЮРИДИЧЕСКАЯ ПРОВЕРКА: Собираем данные только после явного согласия
+
+    try:
+        from config import PRIVACY_URL as _PRIVACY_URL
+    except Exception:
+        _PRIVACY_URL = PRIVACY_POLICY_URL
+
+    # ⚠️ ЮРИДИЧЕСКАЯ ПРОВЕРКА (20.12.2026): данные — только после явного согласия (Закон РБ №99-З)
     if not user or not user.get('agreed_to_privacy', False):
         keyboard = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="📄 Политика конфиденциальности", url=PRIVACY_POLICY_URL)],
+            [InlineKeyboardButton(text="📄 Политика конфиденциальности", url=_PRIVACY_URL)],
             [InlineKeyboardButton(text="📜 Правила пользования", url=TERMS_OF_USE_URL)],
             [InlineKeyboardButton(text="✅ Я согласен с условиями", callback_data="agree_privacy")]
         ])
-        
+
         await message.answer(
             "👋 <b>Добро пожаловать!</b>\n\n"
             "Перед началом работы, пожалуйста, ознакомьтесь с:\n"
             "• Политикой конфиденциальности\n"
             "• Правилами пользования\n\n"
-            "<i>Нажимая «✅ Я согласен», вы даете свое согласие на обработку персональных данных в соответствии с Политикой конфиденциальности (152-ФЗ).</i>",
+            "<i>Нажимая «✅ Я согласен», вы даёте своё согласие на обработку персональных данных "
+            "в соответствии с Политикой конфиденциальности и Законом Республики Беларусь №99-З "
+            "«О защите персональных данных».</i>\n\n"
+            f"🔗 Подробнее: {_PRIVACY_URL}",
             parse_mode="HTML",
             reply_markup=keyboard
         )
         return
+
+    # 🆕 20.12.2026: уведомление об обновлении политики (версия < 2.0)
+    try:
+        if str(user.get('consent_version') or '') < '2.0':
+            await message.answer(
+                "⚠️ <b>Политика конфиденциальности обновлена.</b>\n\n"
+                "Продолжая использование, вы соглашаетесь с новой версией.\n"
+                f"Подробнее: {_PRIVACY_URL}\n\n"
+                "Для отзыва согласия используйте /deletedata",
+                parse_mode="HTML",
+            )
+            set_consent(user_id, "2.0", agreed=True, notice=True)
+    except Exception as e:
+        logger.error(f"policy notice: {e}")
 
     # Если согласился — показываем стандартное приветствие
     history = load_user_history(user_id)
@@ -221,8 +243,8 @@ async def agree_privacy_callback(callback: CallbackQuery):
             role='0'
         )
     
-    # Ставим флаг согласия
-    set_agreed_to_privacy(user_id, True)
+    # Ставим флаг согласия и версию (Закон РБ №99-З)
+    set_consent(user_id, "2.0", agreed=True, notice=True)
     
     try:
         await callback.message.delete()
@@ -739,6 +761,24 @@ async def cmd_unsubnorm(message: Message):
     logger.info(f"🔕 {user_id} отписался от уведомлений о норме")
 
 # ============================================================
+# ============================================================
+# 🔐 /privacy — ссылка на политику (20.12.2026)
+# ============================================================
+
+@router.message(Command('privacy', 'политика', 'конфиденциальность'))
+async def cmd_privacy(message: Message):
+    try:
+        from config import PRIVACY_URL as _PRIVACY_URL
+    except Exception:
+        _PRIVACY_URL = PRIVACY_POLICY_URL
+    await message.answer(
+        "🔐 <b>Политика конфиденциальности</b>\n\n"
+        f"📄 {_PRIVACY_URL}\n\n"
+        "Отозвать согласие и удалить данные: /deletedata",
+        parse_mode="HTML",
+    )
+
+
 # 📖 /about
 # ============================================================
 

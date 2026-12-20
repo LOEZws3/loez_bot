@@ -154,6 +154,8 @@ USERS_HISTORY_DIR = os.path.join(DATA_DIR, 'users_history')              # DEPRE
 # ============================================================
 # --- Политика конфиденциальности ---
 PRIVACY_POLICY_URL = os.getenv('PRIVACY_POLICY_URL', 'https://telegra.ph/')
+# 🆕 20.12.2026: ссылка из .env (Закон РБ №99-З); fallback на старую переменную
+PRIVACY_URL = (os.getenv('PRIVACY_URL') or PRIVACY_POLICY_URL).strip()
 TERMS_OF_USE_URL = os.getenv('TERMS_OF_USE_URL', 'https://telegra.ph/')
 
 # --- Стартовый режим ---

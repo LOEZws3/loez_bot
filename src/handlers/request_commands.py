@@ -94,14 +94,26 @@ async def _send_to_iris(bot, user_id: int, rank: int, position_name: str):
 
 # ======================== КОМАНДЫ ========================
 
+def _deletion_requests():
+    """🆕 20.12.2026: pending-заявки на удаление (не роль)."""
+    try:
+        return [
+            (rid, req) for rid, req in load_requests().items()
+            if isinstance(req, dict) and req.get('kind') == 'deletion' and req.get('status') == 'pending'
+        ]
+    except Exception:
+        return []
+
+
 @router.message(Command('requests', 'заявки'))
 async def cmd_requests(message: Message):
     if not is_admin(message.from_user.id):
         await message.answer("⛔ Доступ запрещён.")
         return
 
-    pending = get_pending_requests()
-    if not pending:
+    deletion_reqs = _deletion_requests()
+    pending = [(rid, req) for rid, req in get_pending_requests() if req.get('kind') != 'deletion']
+    if not pending and not deletion_reqs:
         await message.answer("📭 Нет заявок в ожидании.")
         return
 
@@ -113,10 +125,16 @@ async def cmd_requests(message: Message):
             text=f"{safe_name} — {safe_role}",
             callback_data=f"view_req_{req_id}"
         )])
+    for rid, req in deletion_reqs:
+        safe_name = esc(req.get('full_name', 'без имени'))
+        buttons.append([InlineKeyboardButton(
+            text=f"🗑 Удаление — {safe_name}",
+            callback_data=f"delreq_view_{rid}"
+        )])
     buttons.append([InlineKeyboardButton(text="🔄 Обновить", callback_data="refresh_requests")])
 
     await message.answer(
-        f"📝 <b>Заявки в ожидании ({len(pending)})</b>",
+        f"📝 <b>Заявки в ожидании ({len(pending) + len(deletion_reqs)})</b>",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons)
     )
@@ -223,8 +241,9 @@ async def refresh_requests(callback: CallbackQuery):
         await callback.message.edit_text("⛔ Доступ запрещён.")
         return
 
-    pending = get_pending_requests()
-    if not pending:
+    deletion_reqs = _deletion_requests()
+    pending = [(rid, req) for rid, req in get_pending_requests() if req.get('kind') != 'deletion']
+    if not pending and not deletion_reqs:
         await callback.message.edit_text("📭 Нет заявок в ожидании.")
         return
 
@@ -236,11 +255,17 @@ async def refresh_requests(callback: CallbackQuery):
             text=f"{safe_name} — {safe_role}",
             callback_data=f"view_req_{req_id}"
         )])
+    for rid, req in deletion_reqs:
+        safe_name = esc(req.get('full_name', 'без имени'))
+        buttons.append([InlineKeyboardButton(
+            text=f"🗑 Удаление — {safe_name}",
+            callback_data=f"delreq_view_{rid}"
+        )])
     buttons.append([InlineKeyboardButton(text="🔄 Обновить", callback_data="refresh_requests")])
 
     try:
         await callback.message.edit_text(
-            f"📝 <b>Заявки в ожидании ({len(pending)})</b>",
+            f"📝 <b>Заявки в ожидании ({len(pending) + len(deletion_reqs)})</b>",
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons)
         )

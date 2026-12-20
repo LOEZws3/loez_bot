@@ -365,6 +365,30 @@ async def handle_message(message: types.Message):
     if user and not user.get('agreed_to_privacy', False):
         await _remind_privacy_policy(message, user_id)
         return
+
+    # 🆕 20.12.2026 (№99-З): до регистрации (роли) — никаких записей активности
+    if user:
+        from utils import privacy as _privacy
+        if not _privacy.is_registered(user_id):
+            logger.debug(f"⏭️ {user_id}: нет роли — пропуск записи активности")
+            return
+
+        if str(user.get('consent_version') or '') < '2.0':
+            try:
+                from config import PRIVACY_URL as _PRIVACY_URL
+                await message.bot.send_message(
+                    user_id,
+                    "⚠️ <b>Политика конфиденциальности обновлена.</b>\n\n"
+                    "Продолжая использование, вы соглашаетесь с новой версией.\n"
+                    f"Подробнее: {_PRIVACY_URL}\n\n"
+                    "Для отзыва согласия используйте /deletedata",
+                    parse_mode="HTML",
+                )
+                from utils.user_utils import set_consent as _set_consent
+                _set_consent(user_id, "2.0", agreed=True, notice=True)
+            except Exception as e:
+                logger.error(f"policy notice: {e}")
+
     if user:
         await _check_profile_completeness(message, user_id)
         _update_aliases(user_id, message.from_user.username or '', message.from_user.full_name or '')

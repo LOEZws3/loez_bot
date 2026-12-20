@@ -57,6 +57,10 @@ class RegistrationCheckMiddleware(BaseMiddleware):
         
         if not user or not user.get('agreed_to_privacy', False):
             command = text.split()[0].split('@')[0].lower()
+            # 🆕 20.12.2026: /privacy и /deletedata доступны без согласия (Закон РБ №99-З)
+            if command in ('/privacy', '/политика', '/конфиденциальность',
+                           '/deletedata', '/удалить_данные'):
+                return await handler(event, data)
             if command != '/start':
                 await event.answer(
                     "⛔ <b>Вы должны ознакомиться и согласиться с политикой конфиденциальности и правилами пользования.</b>\n\n"

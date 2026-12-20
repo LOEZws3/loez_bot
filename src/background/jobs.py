@@ -425,6 +425,13 @@ async def cleanup_tick(payload, ctx):
     if not bot:
         return
     try:
+        # 🆕 20.12.2026: просроченные заявки на удаление (7 дней)
+        try:
+            from utils.privacy_utils import expire_deletion_requests
+            await expire_deletion_requests(bot)
+        except Exception as exp_err:
+            logger.error(f"expire deletion requests: {exp_err}")
+
         if not get_setting("checknorm_time_window_enabled", True):
             return
 

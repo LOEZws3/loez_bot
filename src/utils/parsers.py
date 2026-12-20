@@ -44,6 +44,8 @@ GLOBAL_USER_FIELDS = {
     'coins', 'purchased_title',
     # 🆕 webapp (06.12.2026): отключение анимации огня (глобально на юзера)
     'fire_anim_disabled',
+    # 🆕 20.12.2026: согласие (Закон РБ №99-З)
+    'consent_given', 'consent_date', 'consent_version', 'policy_notice_version',
 }
 
 # Поля, которые живут в папке конкретного флуда
@@ -68,6 +70,10 @@ DEFAULT_GLOBAL = {
     'purchased_title': None,
     # 🆕 webapp: анимация огня включена по умолчанию
     'fire_anim_disabled': False,
+    'consent_given': False,
+    'consent_date': None,
+    'consent_version': None,
+    'policy_notice_version': None,
 }
 
 DEFAULT_PERSONAL = {

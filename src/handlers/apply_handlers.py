@@ -45,7 +45,8 @@ class ApplyStates(StatesGroup):
 def _has_active_request(user_id: int) -> bool:
     requests = _load_requests()
     for req_id, req in requests.items():
-        if isinstance(req, dict) and req.get('user_id') == user_id and req.get('status') == 'pending':
+        if (isinstance(req, dict) and req.get('user_id') == user_id
+                and req.get('status') == 'pending' and req.get('kind') != 'deletion'):
             return True
     return False
 
@@ -131,6 +132,25 @@ def create_position_keyboard(user_id: int = None) -> InlineKeyboardMarkup:
     buttons.append([InlineKeyboardButton(text="❌ Отмена", callback_data="apply_cancel")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
+@router.callback_query(F.data == "apply_consent")
+async def apply_consent_callback(callback: CallbackQuery):
+    """Фиксируем согласие и просим повторить /apply."""
+    await callback.answer()
+    user_id = callback.from_user.id
+    from utils.user_utils import add_user as _add_user, set_consent as _set_consent
+    user = get_user_by_id(user_id)
+    if not user:
+        _add_user(user_id, callback.from_user.username or '', callback.from_user.full_name or '', role='0')
+    _set_consent(user_id, "2.0", agreed=True, notice=True)
+    try:
+        await callback.message.edit_text(
+            "✅ <b>Согласие зафиксировано</b> (версия 2.0).\n\nТеперь отправь /apply ещё раз.",
+            parse_mode="HTML",
+        )
+    except Exception:
+        pass
+
+
 @router.message(Command('apply', 'заявка', 'подать_заявку'))
 async def cmd_apply(message: types.Message, state: FSMContext):
     user_id = message.from_user.id
@@ -141,6 +161,27 @@ async def cmd_apply(message: types.Message, state: FSMContext):
 
     if get_closed_mode():
         await message.answer("🔒 Набор ролей временно закрыт. Попробуйте позже.")
+        return
+
+    # 🆕 20.12.2026: явное согласие на обработку ПД (Закон РБ №99-З) до заявки
+    _user = get_user_by_id(user_id)
+    if not _user or not _user.get('consent_given') or str(_user.get('consent_version') or '') < '2.0':
+        try:
+            from config import PRIVACY_URL as _PRIVACY_URL
+        except Exception:
+            _PRIVACY_URL = 'https://telegra.ph/'
+        await message.answer(
+            "🔐 <b>Согласие на обработку персональных данных</b>\n\n"
+            "Нажимая /apply (и кнопку «Согласен» ниже), вы даёте согласие на обработку "
+            "персональных данных в соответствии с Политикой конфиденциальности и "
+            "Законом Республики Беларусь №99-З «О защите персональных данных».\n\n"
+            f"🔗 Подробнее: {_PRIVACY_URL}\n\n"
+            "Отозвать согласие и удалить данные можно командой /deletedata.",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="✅ Согласен, продолжить", callback_data="apply_consent")
+            ]])
+        )
         return
 
     now = time.time()

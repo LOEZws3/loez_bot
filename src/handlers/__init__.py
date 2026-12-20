@@ -11,6 +11,7 @@ from .settings_commands import router as settings_commands_router
 from .diagnostic_commands import router as diagnostic_commands_router
 from .apply_handlers import router as apply_router
 from .clear_me import router as clear_me_router
+from .privacy_commands import router as privacy_commands_router
 from .checknorm_commands import router as checknorm_router
 from .economy_commands import router as economy_router
 from .chat_member import router as chat_member_router
@@ -32,6 +33,7 @@ routers = [
     diagnostic_commands_router,
     apply_router,
     clear_me_router,
+    privacy_commands_router,
     checknorm_router,
     economy_router,
     chat_member_router,

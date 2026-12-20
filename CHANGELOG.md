@@ -1,6 +1,17 @@
 
 # 📋 История изменений проекта LoezF_Bot
 
+## [16.0.3] - 2026-12-20
+
+### ⚖️ Соответствие Закону РБ №99-З
+- **Удаление данных:** `utils/privacy_utils.delete_user_data(uid)` — JSON (включая `.bak`), SQLite (`queue.db`, `tasks.db`), TTS/voice-файлы; роли освобождаются; отчёт `deleted_from/errors/released_roles/remaining/backups_with_id` + аудит-лог. По претензии ID ID из претензии удалён (был только в `forward_map.json`), повторный скан пуст.
+- **Согласие:** поля `consent_given/consent_date/consent_version/policy_notice_version`; `/apply` показывает экран согласия с `PRIVACY_URL` и пишет версию 2.0 после явного нажатия; `/start` фиксирует версию 2.0. До регистрации активность (алиасы, joined_at, счётчики, экономика) не пишется.
+- **`/deletedata`:** незарегистрированным — мгновенная проверка и удаление остатков; зарегистрированным — заявка админам (rank 1–2) с таймаутом 7 дней и уведомлениями. `/clearme` переведён на общее удаление.
+- **`/privacy`:** ссылка из `PRIVACY_URL` (.env, fallback `PRIVACY_POLICY_URL`).
+- **Уведомление 2.0:** один раз при `/start`/первом сообщении для старых согласившихся пользователей.
+- **Политика:** добавлен `docs/privacy_update_telegraph.txt` (ст. 6 99-З, ElevenLabs → США только текст, сроки хранения, явное согласие при `/apply`, `/deletedata`).
+- **Аудит stats:** `stats_history.json`/`stats_hourly.json` содержат только даты/часы и секунды uptime/bugtime/downtime, `user_id` отсутствует.
+
 ## [16.0.2] - 2026-12-12
 
 ### 🔄 Перезапуск бота на Windows
