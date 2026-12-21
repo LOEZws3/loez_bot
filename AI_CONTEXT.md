@@ -1,275 +1,175 @@
-# 🧠 AI_CONTEXT.md — Память и заметки для ИИ (Версия 13.0.0)
+# AI_CONTEXT — LoEzF_Bot (тест + прод)
 
-Этот файл создан для сохранения контекста разработки бота LoEzF_Bot. 
-Любая новая модель ИИ должна прочитать этот файл ПЕРЕД началом работы.
+> Полный контекст проекта для нового агента. Актуально на **20.12.2026**.
+> Рабочая папка для агента: `C:\Users\olika\PycharmMiscProject\` (внутри два бота).
 
-## 🏗️ Архитектурные правила проекта
-1. Все данные пишутся/читаются ТОЛЬКО через `src/utils/parsers.py`.
-2. JSON-файлы нормализуются (если поля нет — функция подставляет значение по умолчанию).
-3. Логика владельцев: `is_owner()` = `OWNER_ID` из `.env` ИЛИ ранг `1` в `admins.json`.
-4. Кнопки в InlineKeyboardButton всегда с `text=`.
-5. **Атомарная запись:** Все `save_json` идут через `tmp` + `os.replace` + `.bak`.
-6. **Статистика:** `stats_tracker.py` пишет аптайм/даунтайм/богтайм в `stats_history.json`. `main.py` раз в минуту собирает стату.
-7. **Очистка данных:** `/free` больше не удаляет юзера из базы (сохраняет `changes_count`).
-8. **Бэкапы:** Логика вынесена в `utils/backup_utils.py`. Авто-бэкап раз в сутки в 03:00 МСК.
-9. **Юридический щит (152-ФЗ):** Бот НЕ собирает ПД (не пишет в JSON, не считает сообщения, не проверяет профиль), пока юзер не нажал кнопку «Согласен» (`agreed_to_privacy: true`).
-10. **TTS (Голос):** Генерация через ElevenLabs в `utils/tts_utils.py`. Настройки в `system_settings.json` (`tts_mode`, `tts_voice`).
-11. **Самоконтроль (Self-Check):** `utils/self_check_utils.py` раз в час проверяет целостность баз и присылает отчет владельцу.
-12. **⚠️ КРИТИЧЕСКОЕ ПРАВИЛО ДОКУМЕНТАЦИИ:** Любые изменения в `GUIDE_FOR_AI.txt`, `AI_CONTEXT.md`, `CHANGELOG.md` делаются ТОЛЬКО с разрешения владельца. Файлы всегда выдаются ЦЕЛИКОМ. Никаких "сокращений" и "удалений лишнего" без явного приказа.
-13. **WebApp:** Стек FastAPI (`webapp_api.py`) + HTML (`webapp.html`). Раздается через `Tailscale Funnel`. В JS используются относительные пути (`/api/...`).
-14. **Кастомизация WebApp:** В `users.json` добавлены поля `theme`, `avatar_emoji`, `custom_nickname`. API отдает их фронтенду для отрисовки.
-15. **Лента событий:** `activity_logger.py` пишет в `activity_feed.json` (хранит 250 последних событий). Вызывается в `apply_handlers.py`, `request_commands.py`, `chat_member.py` и `webapp_api.py`.
-16. **🆕 ЭТАП 3 — мультифлуд:** данные делятся на `data/general_flood_info/` (общее) и `data/flood_personal/{chat_id}/` (на флуд). Реестр юзер→флуд: `data/system/floods.json`. Пути строятся через `config.get_flood_dir(chat_id)`. Движок (`main.py`, `proxy_manager.py`) остаётся на `data/system/` и `data/logs/`.
-17. **🆕 Membership (важно!):** Членство во флуде = запись в `flood_personal/{chat_id}/users.json`. `users_global.json` — только профили (username, birthday, theme...). Юзер, который есть в global, но не в personal этого флуда, **не является участником** этого флуда. `load_users(chat_id)` собирает участников из personal и подтягивает профиль из global.
+## 1. Общая информация
+- **Проект:** Telegram-боты для ролевого сообщества «флуд» (LoEzF / LoEz): роли, заявки, ресты, калы (созывы), нормы/чистки, предупреждения, экономика/магазин, WebApp (FastAPI + Telegram WebApp), диагностика, пересыльщик поддержки с тикетами, менеджер-бот настройки флудов.
+- **Два бота:**
+  - **ТЕСТ:** `C:\Users\olika\PycharmMiscProject\Sec_loez_bot\` — основная работа, всё можно (кроме стоп-листа).
+  - **ПРОД:** `C:\Users\olika\PycharmMiscProject\LoEZF_Bot\` — только точечные правки, формат данных НЕ менять.
+- **Владелец:** Telegram `@Sedrik_loez` (и его `OWNER_ID` в `.env`).
+- **Язык/стек:** Python 3.14, aiogram 3.23, FastAPI, aiohttp, Chart.js (WebApp), JSON-хранилища + SQLite (`queue.db`, `tasks.db`), matplotlib, psutil, ZoneInfo Europe/Moscow.
+- **Хостинг:** локально на Windows (оба бота), WebApp — FastAPI + Tailscale Funnel (https).
+- **Три Telegram-бота:** основной (`BOT_TOKEN`), SedrikAI-пересыльщик (`SEDRIKAI_BOT_TOKEN`), менеджер настройки (`MANAGER_BOT_TOKEN`). Основной = `Sec_loez_bot`/`LoEZF_Bot`; пересыльщик и менеджер запускаются как фоновые задачи внутри основного процесса (`src/sedrikai_bot.py`, `src/manager_bot.py`).
 
-## 🐞 Известные грабли (Bugs/Gotchas)
-1. **`set_chat_member_tag`:** Метод СУЩЕСТВУЕТ. Требует права `can_manage_tags`. Лимит 16 символов.
-2. **`chat_member` vs `my_chat_member`:** Для вступления людей используется `@router.chat_member()`.
-3. **Спам в чате:** В `chat_member.py` нельзя проверять `is_fully_registered`, только наличие юзера `if user:`. Если юзера нет — шлем напоминалку про `/apply`.
-4. **`callback is too old`:** Нужен `try/except TelegramBadRequest` (юзаем `_safe_answer`).
-5. **Циклический импорт:** Нельзя импортировать `format_role_display` из `role_utils` в `admin_utils`.
-6. **Прокси:** Каскад Happ (10808) -> Karing (3066) -> напрямую. Не трогать.
-7. **`WinError 5`:** Ошибка «Отказано в доступе» при записи JSON. Возникает, если файл открыт в редакторе или антивирус блокирует. Атомарная запись спасает от потери данных.
-8. **`WSAEACCES (10013)` при туннелях:** Главная причина — **Kill Switch в VPN**. Если он включен, ни один туннель не пробьётся. Выключить Kill Switch или использовать Tailscale Funnel.
-9. **403 Forbidden в WebApp:** При использовании Tailscale заголовок `Authorization` может вырезаться. В WebApp API мы перешли на кастомный заголовок `X-Telegram-Init-Data`.
-10. **🆕 `UnicodeEncodeError` (cp1251):** `print()` и `logging` с эмодзи падают в Windows-консоли. В `config.ensure_directories()` используется `_safe_print()`, в миграторе — `sys.stdout.reconfigure(encoding='utf-8')`. Не заменять на голый `print()`.
-11. **🆕 Split `users.json`:** `save_users` пишет персональный файл флуда целиком, а `users_global.json` — update-merge (чтобы не снести профили юзеров других флудов). `remove_user` удаляет только из флуда, профиль в global остаётся.
-12. **🆕 `add_user` и профиль:** при регистрации во втором флуде функция берёт существующий профиль из global, чтобы не затереть `theme`/`avatar_emoji`/`birthday` дефолтами.
-13. **🆕 Контекст флуда:** `flood_context.get_current_flood()` — ContextVar. Нельзя читать/писать данные вне update-обработчика с расчётом на конкретный флуд: контекст там пуст → GENERAL. В `handlers/__init__.py` middleware навешивается на `message/edited_message/callback_query/chat_member/my_chat_member` каждого роутера.
-14. **🆕 `data/` в git:** папка с данными лежит в репозитории — после миграции git показывает удаление старых JSON (они переименованы в `.old`). Не коммитить вслепую.
-15. **🆕 `is_new_user` (фикс 29.11.2026):** «новый» = только свежий `joined_at` (<N дней). Отсутствие `joined_at` → **False**. Раньше было наоборот, из-за чего `/checknorm` и авто-напоминания о норме молча выкидывали всех легаси-юзеров (и получалось «✅ Все молодцы»). Если снова понадобится «не наказывать без данных» — делать это явным флагом, а не дефолтом.
-16. **🆕 WebApp — отдельный процесс:** бот и `webapp_api.py` не делят память. Всё, что WebApp показывает про бота (heartbeat, FSM, последние сообщения), бот пишет в `data/system/console_feed.json` (`utils/console_feed.py` + `middlewares/console_feed.py`). `ACTIVE_SESSIONS` из `checknorm_commands` в WebApp **не видны**.
-17. **🆕 Консоль WebApp:** только rank 1-2 (`_require_console_admin`), 403 остальным. `main.py`-циклы консоль честно помечает как `not_observable` — они не пишут heartbeat.
-18. **🆕 Русские алиасы:** кириллица в `Command()` работает (фильтр aiogram парсит текст, не entity). `ignore_mention` по умолчанию False → `/старт@бот` тоже сработает. `/обновить` = `/update`; у `/refresh` алиас `/обновить_список` (чтобы не было коллизии).
-19. **🆕 `html.escape(None)` = краш (29.11.2026):** `dict.get(key, default)` подставляет default только если ключа НЕТ. Если ключ есть со значением `None` (например `role: null` в `requests.json`), `html.escape` падает с `'NoneType' object has no attribute 'replace'`. Решение: `utils/text_utils.esc(value, default='?')` — во всех хендлерах `html.escape(` заменён на `esc(` (77 мест). **Не возвращать `html.escape` для данных из JSON.** Также `req.get('created_at')[:16]` заменено на `(… or '')[:16]` в `webapp_api.py` (None-срез = TypeError).
-20. **🚨 aiogram: несколько фильтров в декораторе = AND, не OR (30.11.2026):** `@router.message(Command('start'), Command('старт'))` требует, чтобы текст был одновременно `/start` и `/старт` → не матчится НИКОГДА. Симптом: бот «handled» за 20 мс, в логах пусто, ответа нет. Правильно: **один** `Command('start', 'старт', 'помощь')` (мультиаргументный). Проверять так: `h.filters[i].callback.commands` должен содержать все имена в одной коллекции. Поймали на P2 (русские алиасы) — после фикса 63 декоратора склеены.
-21. **🚨 catch-all `@router.message()` глотает команды (30.11.2026):** в `chat_member.py` есть ловящий все сообщения хендлер `handle_message`. Для команд он делал `return` — а это НЕ передаёт эстафету дальше: propagation останавливается, и роутеры ПОСЛЕ chat_member (петиции, любые новые) команду не видят. Правильно: `raise SkipHandler()` (from `aiogram.dispatcher.event.bases`). Симптом: конкретная команда молчит, при этом другие (из более ранних роутеров) работают. **Новые роутеры добавлять ДО chat_member или проверять, что catch-all кидает SkipHandler.**
+## 2. Структура проекта (Sec_loez_bot)
+```
+Sec_loez_bot/
+├── src/
+│   ├── main.py                # запуск: Dispatcher, middleware, роутеры, очередь, SedrikAI, менеджер-бот, фоновые задачи
+│   ├── config.py              # env, пути data/, per-flood пути, токены, PRIVACY_URL, прокси
+│   ├── sedrikai_bot.py        # второй бот: пересылка ЛС↔SUPPORT_GROUP_ID + тикеты (FSM 3 шага)
+│   ├── manager_bot.py         # третий бот: настройка флудов ТОЛЬКО через HTTP к FastAPI
+│   ├── manager_webapp.html    # WebApp для менеджер-бота (отдаётся на /manager)
+│   ├── webapp.html            # основной WebApp (профиль, роли, заявки, топ, рейтинг, магазин, админ, диаг, консоль)
+│   ├── handlers/              # 24 роутера, экспорт списка `routers` в handlers/__init__.py
+│   │   ├── base_commands.py   # /start, /help, /about, /aboutme, /privacy, /members, /roles, /setbirthday, /mynorm, /history, /find…
+│   │   ├── apply_handlers.py  # /apply (FSM), экран согласия apply_consent, заявки
+│   │   ├── request_commands.py# /requests, /approve, /reject, кнопки view/approve/reject
+│   │   ├── clear_me.py        # /clearme (самоудаление с 3 подтверждениями, теперь через privacy_utils)
+│   │   ├── privacy_commands.py# /deletedata (+рус), заявки на удаление, approve/reject, expire
+│   │   ├── chat_member.py     # catch-all по сообщениям флуда: варны-парсер, счётчики, экономика, AI-модерация, guard по роли
+│   │   ├── admin_*.py         # управление юзерами/ролями/статами/админами
+│   │   ├── rest_commands.py, call_commands.py, checknorm_commands.py
+│   │   ├── economy_commands.py# /rating /shop /buy (+рус)
+│   │   ├── settings_commands.py# /settings (owner): чистка день/час, читы, дата флуда (календарь), AI, TTS…
+│   │   ├── diagnostic_commands.py, settings_commands.py, cleanup_reminders.py
+│   │   ├── petitions.py, economy_commands.py, keyboards.py, flood_onboarding.py (my_chat_member основного бота)
+│   ├── utils/                 # ~50 модулей
+│   │   ├── parsers.py         # единый JSON-фуннел: load_json/save_json (tmp+os.replace+.bak), users/roles/admins/requests
+│   │   ├── user_utils.py, role_utils.py, counters.py, warns_utils.py, requests_utils.py
+│   │   ├── economy.py, economy_config.py (data/system/economy_config.json)
+│   │   ├── settings_utils.py, privacy.py, privacy_utils.py, joined_at.py, calendar_kb.py, cleanup_reminders.py
+│   │   ├── task_queue.py (SQLite tasks.db), update_queue.py (SQLite queue.db), bot_command_watcher.py, bot_control.py
+│   │   ├── stats_tracker.py, backup_utils.py, tts_utils.py, ai_moderation.py, self_check_utils.py, console_feed.py, sync_utils.py
+│   │   ├── tickets_utils.py, time_utils.py, text_utils.py, activity_logger.py, user_history.py
+│   └── background/
+│       ├── jobs.py            # все фоновые задачи по одной (auto_backup, tts_cleanup, stats_collector, network_monitor, check_rests, check_kicked, expire_warns, norm_*, birthdays, cleanup_tick, bot_control)
+│       └── schedule.py        # SCHEDULES + HANDLERS (14–15 задач)
+├── data/                      # ЛИЧНЫЕ ДАННЫЕ (в git не трекается, .gitignore: data/, data/**)
+│   ├── flood_personal/<chat_id>/   # персональные данные флуда: users.json, roles_status.json, daily_counts.json, message_counts.json, counters.json, warns.json, aliases…; system/requests.json, system/petitions.json, system/norm_history.json, system/system_settings.json
+│   ├── general_flood_info/    # глобальные данные флуда
+│   ├── users/                 # users.json, aliases.json (общие)
+│   ├── roles/, admins/, users_history/
+│   ├── system/                # users_global.json, admins_global.json, economy_config.json, system_settings.json, tasks.db, queue.db, tickets.json, forward_map.json, bot_command*.json, stats_history.json, stats_hourly.json, console_feed.json, rest_requests.json, leftdata.json
+│   └── logs/                  # error/errors, admin_actions, privacy_deletions.log, sedrikai_bot.log, manager_bot.log
+├── docs/
+│   ├── privacy_update_telegraph.txt   # обновлённая политика (ред. 2.0, Закон РБ №99-З)
+│   └── response_to_пользователь из претензии.txt       # ответ на претензию + служебная заметка (ПРОД ещё не вычищен!)
+├── AI_CONTEXT.md, CHANGELOG.md, GUIDE_FOR_AI.txt, AGENTS.md
+├── webapp_api.py              # FastAPI (трекается в git через git add -f с 08.12.2026)
+├── webapp.html
+├── main.py                    # (устар. корневой запуск; актуальный запуск — src/main.py)
+├── requirements.txt, .gitignore
+├── bot/                       # чужой/черновой проект с .env — в .gitignore, не трогать/не коммитить
+├── cookies.txt                # локальные Netscape-куки, в .gitignore
+└── proxy_manager.py           # НЕ ТРОГАТЬ
+```
+- `.gitignore`: `data/` целиком, `*.json` (в т.ч. корневые json), `*.bak`, `.env`, `bot/`, `tmp*/`, `cookies.txt`, `webapp_api.py`, `AI_CONTEXT.md` (но `webapp_api.py` и `AI_CONTEXT.md` уже отслеживаются — добавлены через `git add -f`; `webapp.html` трекается).
+- `AGENTS.md` — правила проекта (стоп-лист: `.env`, `main.py`, `proxy_manager.py`, `data/`(без явного разрешения), `GUIDE_FOR_AI`/docs только с разрешения). Это файл владельца — не коммитить его случайные правки без спроса.
 
-## 📈 Реализованные фичи (актуально на 16.11.2026)
-- **WebApp v1.5:** Запущен Mini App. Поддерживает кастомные темы (10 штук), аватарки-эмодзи, кастомный никнейм, графики по дням/неделям, ленту событий, диагностику.
-- **TTS (ElevenLabs):** Бот озвучивает поздравления с ДР и уведомления о снятии реста.
-- **152-ФЗ Комплаенс:** Бот блокирует любые действия для юзеров без `agreed_to_privacy`.
-- **Диагностика:** `/diag` в боте и вкладка "Диаг" в WebApp (с диаграммами CPU/RAM/Uptime).
-- **Заявки:** Rate-limit, проверка `closed_mode`, атомарность, откат. В WebApp есть защита от "тыка" (красная плашка).
+## 3. Формат данных
+> Все JSON пишутся через `utils/parsers.save_json(path, data)` — атомарно: `tmp + os.replace + .bak`, retry при WinError 5, промежуточные попытки DEBUG, финал — CRITICAL/raise; принимает `str` и `Path`.
 
-## 🔄 Жизненный цикл пользователя (User Lifecycle)
-1. **Трафик:** Юзер приходит как "Нью".
-2. **Согласие (152-ФЗ):** Пишет `/start` ➡️ Жмет «✅ Согласен» ➡️ Бот начинает собирать данные.
-3. **Подача заявки:** Через WebApp или `/apply` в ЛС.
-4. **Вступление:** Принятие во флуд по ссылке.
-5. **Общение:** Юзер пишет в чат. Бот считает сообщения (в день/неделю).
-6. **Уход:** Ливает ➡️ `check_kicked_loop` чистит данные.
+- **`users_global.json`** (`data/system/`): `{"<user_id>": {username, full_name, birthday, agreed_to_privacy, notify_norm, rating, custom_nickname, theme, avatar_emoji, coins, purchased_title, fire_anim_disabled, consent_given, consent_date, consent_version, policy_notice_version}}`. Дефолты: rating 50.0, coins 0.0, agreed/consent false, consent_version `"2.0"` после согласия.
+- **`users.json`** (per-flood, `data/flood_personal/<chat_id>/users.json`; также legacy `data/users/users.json`): `{"<uid>": {username, full_name, role, extra, changes_count, birthday, notify_norm, grace_until, rest, rest_end_date, agreed_to_privacy, is_fully_registered, apply_sent, invite_link, invite_expire, role…}}`; `load_users(chat_id)` мержит персональный + глобальный профиль, глобальная часть пишется отдельно.
+- **`roles_status.json`** (per-flood): `{"<role_key>": {id, status: "свободна|занята|рест|бронь|ожидает", owner_id, username, season, extra}}`; при удалении юзера роль → `свободна`, owner_id/username → None.
+- **`requests.json`** (per-flood `system/requests.json`): `{"<id>": {kind?, user_id, username, full_name, season, role, role_key, role_id, position, position_name, status: "pending|approved|rejected", created_at, updated_at, expires_at?, ...}}`. Заявки на удаление: `kind="deletion"`, `role_key="__deletion__"`, `expires_at=+7 дней`; после одобрения удаляются.
+- **`daily_counts.json`** (per-flood): `{"YYYY-MM-DD": {"<uid>": count}}`; **`message_counts.json`**: `{"<uid>": {count, week_start, bonus_week, bonus_month}}`; **`counters.json`**: `{"<uid>": {...}}`; **`warns.json`**: `{"<uid>": [...]}`.
+- **`stats_history.json`** (`data/system`): `{"YYYY-MM-DD": {uptime, bugtime, downtime}}` (секунды, только агрегаты, БЕЗ user_id); **`stats_hourly.json`**: `{"YYYY-MM-DDTHH:00": {...}}` (48 ч).
+- **`tasks.db`** (`data/system/tasks.db`): таблица `tasks(id INTEGER PK AUTOINCREMENT, type TEXT UNIQUE NOT NULL, payload TEXT, schedule TEXT, next_run_at TEXT, attempts INTEGER DEFAULT 0, created_at TEXT)`, `tasks_failed(id,type,payload,error,ts)`, `meta(key,value)` (dropped). Публичный API в `utils/task_queue.py`: register/enqueue/bootstrap/process_loop/start_worker/summary/list_tasks/compute_next. JSON `task_queue.json` больше не читается.
+- **`queue.db`** (`data/system/queue.db`): `updates(id INTEGER PK AUTOINCREMENT, chat_id INTEGER, user_id INTEGER, lane TEXT, payload TEXT, status TEXT DEFAULT 'pending', created_at TEXT, error TEXT)`. Fast-апдейты идут сразу, slow — в таблицу; 2 воркера шардируют по chat_id`; `feed_update(..., from_queue=True)`; `processing→pending` при старте; maintenance чистит done>1ч.
+- **`economy_config.json`**: `{titles:{fire/legend/floodgod:{name,emoji,price,css,desc}}, items:{warn_immunity(200),cleanup_pass(300)}, rewards:{message_rating/coins, norm_rating/coins, week_rating/coins, month_rating/coins}, penalties:{warn_rating, ban_rating}}`. Инвентарь юзера (`warn_immunity`, `cleanup_pass`) — в users_global.
+- **`system_settings.json`** (per-flood; глобальный — `data/system/system_settings.json`): `closed_mode, reminder_enabled, welcome_enabled, auto_rest_removal, warns_accumulate, warns_to_ban, checknorm_time_window_enabled, cleanup_day(5), cleanup_hour(20), cleanup_duration_hours(1), cleanup_reminder{window_start,notified_start,notified_mid,notified_final,skipped}, ai_moderation_enabled(false), cheats_enabled(false), flood_created_at("2026-04-12"), messages_norm, messages_norm_low, tts_mode, tts_voice…`.
+- **Тикеты/пересылка:** `data/system/tickets.json` (`{"<id>": {id,user_id,username,full_name,subject,description,status,created_at,answered_at,answer,answered_by,closed_at}}`, закрытые удаляются), `data/system/forward_map.json` (`{"<message_id>": user_id}`).
+- **Команды WebApp:** `bot_command.json` `{id, action: backup|clear_cache|fix_integrity|selfcheck|restart_bot|shutdown, requested_by, ts}` → `bot_command_result.json` `{id, action, status, message, report, ts}`. Watcher — 2 c, отдельный таск.
 
-## 📝 Текущий статус (TODO)
-- [x] **Этап 1-5:** База, Заявки, TTS, Self-Check, 152-ФЗ (ЗАВЕРШЕНЫ)
-- [x] **Этап 6:** Telegram WebApp v1.0 (Базовый запуск).
-- [x] **Этап 7:** WebApp v1.5 (Кастомизация, диагностика, лента событий).
-- [ ] **Этап 8:** WebApp v2.0 (Геймификация, AI-модерация, пуш-уведомления).
-- [ ] **Этап 3 (мультифлуд):** ЗАВЕРШЁН (A-G).
-- [x] **P1 — фикс `/checknorm` (29.11.2026):** категории считаются напрямую по `get_message_count` и порогам; нью/рест/без-роли показываются в сводке и не наказываются; «все молодцы» больше не врёт. Сейчас по ТЕСТУ: варн 3, бан 10, нью 3, без роли 4.
-- [x] **P2 — русификация команд (29.11.2026):** 59 декораторов `Command()` получили русские алиасы (13 файлов хендлеров). Английские не тронуты. В `/help` добавлена группа «🇷🇺 Русские алиасы». Конфликт `/обновить` решён: `/update` → `/обновить`, `/refresh` → `/обновить_список`. `set_bot_commands()` в `main.py` НЕ обновлён (файл запрещён) — нужно отдельное разрешение.
-- [x] **P3 — тотал Self-Check (29.11.2026):** создан `utils/self_check_utils.py` (10 проверок: битые JSON, размеры счётчиков, расхождения users↔roles, свежесть бэкапа, пинг прокси, зависшие заявки, `joined_at`, конфликты рангов админов, занятые роли без владельца, просроченные ресты). Отчёт ✅/⚠️/❌. Кнопка «🔍 Self-Check» в `/diag`. Фоновый цикл раз в час запускается из `middlewares/self_check_starter.py` при первом update (main.py не тронут).
-- [x] **P4 — петиции (29.11.2026):** `utils/petitions_utils.py` + `handlers/petitions.py` + роутер. Файл `flood_personal/{chat_id}/system/petitions.json`. Команды `/petition_create|vote|list|cancel` + русские алиасы. Лимит 3 активных, один голос, нельзя за себя; при достижении цели/предложении — уведомление в `ADMIN_GROUP_ID`.
-- [x] **P5 — консоль WebApp (29.11.2026):** 7 эндпоинтов `/api/console/*` (status, errors, fsm_sessions, requests_queue, system_load, recent_messages, background_tasks), только rank 1-2. Бот пишет `data/system/console_feed.json` через `middlewares/console_feed.py` (сообщения, FSM, heartbeat; троттлинг 1 c). Фронт: вкладка «🖥️ Консоль» с терминалом (чёрный фон, зелёный текст, сканлайны, мигающий курсор, typewriter), автообновление 5 c, пауза/обновить.
+## 4. Что уже сделано (реализовано)
+- **Удаление данных по претензии ID из претензии:** `utils/privacy_utils.delete_user_data(uid)` — рекурсивная чистка JSON (ключ uid, списки, объекты с id/user_id/owner_id/voter_id/from_id, value==uid), `.bak` перезаписывается очищенной версией, SQLite (updates.user_id, tasks.payload LIKE), TTS/voice-файлы с uid в имени, роли освобождаются; отчёт `deleted_from/errors/released_roles/remaining/backups_with_id`; аудит `data/logs/privacy_deletions.log`; идемпотентно.
+  - **ТЕСТ:** ID ID из претензии удалён (был только в `forward_map.json`), повторный скан (JSON/.bak/SQLite/TTS) — пусто.
+  - **ПРОД: НЕ УДАЛЁН!** Остались файлы: `data/roles/roles_status.json`, `data/system/daily_counts.json`, `data/system/leftdata.json`, `data/system/message_counts.json`, `data/system/requests.json`, `data/users/aliases.json`, `data/users/users.json`, `data/users_history/ID из претензии.json` + `.bak` (daily_counts, message_counts, requests, users). SQLite/TTS в ПРОД нет. Это блокер: до ручной чистки ПРОД нельзя отправлять подтверждение удаления.
+- **`/deletedata`:** `handlers/privacy_commands.py`. Незарегистрированный → сразу `delete_user_data`, ответ «✅ Данные удалены» / «У вас нет данных в боте». Зарегистрированный → заявка в `requests.json` (`kind=deletion`, 7 дней) + уведомление админам (кнопки `delreq_approve_/delreq_reject_`, rank 1–2), approve → удаление + уведомление юзеру; reject → отказ. `/requests` показывает «🗑 Удаление» (`delreq_view_`). Просрочка 7 дней — `expire_deletion_requests(bot)` из `cleanup_tick`. `/clearme` переведён на `delete_user_data`.
+- **`/privacy`** (+`/политика`, `/конфиденциальность`): ссылка `PRIVACY_URL` из `.env` (fallback `PRIVACY_POLICY_URL`); доступна без согласия (middleware whitelist вместе с `/deletedata`).
+- **Логирование согласия:** поля `agreed_to_privacy, consent_given, consent_date, consent_version, policy_notice_version` (gl. профиль); `user_utils.set_consent(uid, "2.0")`. `/start` кнопка `agree_privacy` пишет 2.0; `/apply` без 2.0 показывает экран согласия + `apply_consent`, затем заявка. Уведомление об обновлении 2.0 один раз в `/start`/первом сообщении.
+- **Запрет сбора до регистрации:** `chat_member.handle_message` пишет активность (алиасы, joined_at, счётчики, экономика, AI) только если `privacy.is_registered` (есть роль). `RegistrationCheckMiddleware` не пишет (только читает), пускает `/start`, `/privacy`, `/deletedata` без согласия. `stats_tracker` — проверено: только даты/часы, user_id НЕТ.
+- **Политика:** `docs/privacy_update_telegraph.txt` — ред. 2.0 (ст. 6 №99-З, ElevenLabs → США только текст, срок до `/deletedata`, явное согласие `/apply`, контакт @Sedrik_loez). Опубликовать на Telegraph владельцу.
+- **Ответ на претензию:** `docs/response_to_пользователь из претензии.txt` (официальный текст от 20.12.2026 + служебная заметка со списком файлов ПРОД). Требует ручной чистки ПРОД и замены абзаца на «удалено полностью».
+- **Прочее, сделанное в сессии (детально в CHANGELOG):**
+  - `/help` пересобран (группы + экономика/диагностика/алиасы).
+  - WebApp-диагностика: графики Uptime/Bugtime/Downtime (day 24ч/week 7д/month 30д, `stats_hourly.json`), кнопки действий (backup/clear_cache/fix_integrity/selfcheck/restart_api/restart_bot/shutdown) через `bot_command.json` + watcher (2 c) с результатом; fire-анимация + `fire_anim_disabled`; редактор экономики (owner) `GET/PUT /api/admin/economy`.
+  - SQLite-очередь: `queue.db` (2 полосы, шарды, антифлуд 5/2c & 20/10c, feed_update), `tasks.db` вместо `task_queue.json`.
+  - Магазин: товары `warn_immunity` (200), `cleanup_pass` (300), тумблер `cheats_enabled`; донат-маскировка приватности: `/api/top_users`, `/api/rating/top`, `/api/roles` скрывают личное от незарегистрированных, `utils/privacy.py`.
+  - Чистка: настройка дня/часа + inline-календарь даты флуда; напоминания ровно 3 раза за окно (start 0 м, mid 30 м + «⏭ Скип», final 45 м), `cleanup_reminder` + `handlers/cleanup_reminders.py`, `utils/cleanup_reminders.py`.
+  - joined_at: `utils/joined_at.ensure_joined_at` — earliest из daily_counts, ≥2 дней → `now-14d`, иначе now (бэкфилл до записи «сегодня»). *Сейчас ставится при любом сообщении зарегистрированного, в т.ч. без согласия? — вызов только в ветке user (после проверки agreed) и после guard-а is_registered.*
+  - Менеджер-бот: `/start` диагностика + fallback-скан creator/бот, floods API (dirs + реестр), онбординг на основном боте (my_chat_member → папка/настройки/кнопка), `/api/manager/*` (Bearer или initData HMAC менеджера + creator-check), `/manager`.
+  - Пересыльщик: `SUPPORT_GROUP_ID`, самопроверка прав при старте, traceback, HTML parse_mode, тикеты, forward_map.
+  - Перезапуск бота на Windows: `subprocess.Popen` в watcher (не `os.execl`), проверка диска < 500 МБ.
+  - Тумблер «Читы», редактор экономики, дата флуда, `/diag`, self-check, console feed, петиции, экономика/титулы (из более ранних версий).
 
-## 🚧 ЭТАП 3: Мультифлуд — детальный статус
+## 5. Что в процессе / не сделано
+- **ПРОД: удалить данные ID из претензии** (список в разделе 4) — срочно, ПД.
+- Очередь задач (tasks.db): перевести TTS, AI-модерацию, уведомления на общую очередь/вандализм? (сейчас часть в handler/sync-пути).
+- joined_at: ставить только после согласия + через 2 дня в чате (сейчас backfill ≥2 дней → now−14д; для «через 2 дня» нужна отдельная логика).
+- self-check: исключить юзеров без `agreed_to_privacy`.
+- Спам окна чистки (16:00–17:00 МСК) — **уже исправлено** (3 этапа + Скип, 16.0.1); проверить на проде после переноса.
+- TLS: включить проверку сертификата (`proxy_manager.py`) — НЕ ТРОГАТЬ без разрешения.
+- backup_utils: путь по ОС (Linux → `./backups`), сейчас хардкод Windows.
+- sync_utils: `get_chat_members` (метода нет в Bot API) — переделать.
+- Дата создания флуда: FSM день→месяц→год (inline keyboard) вместо календаря (сейчас календарь `settings_fldate_*`).
+- Ссылка на инфо: команда `/setinfo` в `/settings` (per-flood, убрать хардкод ссылки в `/about`).
+- self-check для прода: адаптировать под формат данных прода.
+- Слить тест в прод (глобализация), с миграциями.
+- `test_path.py`: удалить + очистить историю Git (ПД).
+- Мусор в рабочей папке: `_tmp_queue_*`, `_tmp_probe_*` (sandbox не дал удалить), `bot/`, `cookies.txt` в `.gitignore`.
+- Не забыть: `PRIVACY_URL` в `.env` (ссылка на опубликованную политику).
 
-### Что сделано
-- [x] **Этап A — `src/config.py`:** новые константы (`GENERAL_FLOOD_INFO_DIR`, `FLOOD_PERSONAL_DIR`, `FLOODS_REGISTRY_FILE`, `USERS_GLOBAL_FILE`, `ADMINS_GLOBAL_FILE`, `SYSTEM_SETTINGS_GLOBAL_FILE`, `ALIASES_GLOBAL_FILE`, `UNSUBSCRIBED_GLOBAL_FILE`, `USERS_HISTORY_GLOBAL_DIR`, `ENGINE_TTS_DIR`), функции `get_flood_dir()`, `get_flood_system_dir()`, `ensure_flood_dirs()`. Старые константы помечены DEPRECATED (пока смотрят на старые пути).
-- [x] **Этап B — `src/migrate_data_structure.py`:** миграция выполнена в ТЕСТ 29.11.2026. Перенесено: 20 юзеров (split), 3 админа (2 global rank 1 + 1 personal rank 3), 556 ролей, 16 message_counts, 9 daily_counts, 27 заявок, 19 файлов истории, 20 настроек. `floods.json` — 20 записей → `-1002525087180`. Оригиналы переименованы в `.old`, бэкап `data/_pre_migration_backup_2026-11-29_19-12-09/`, лог `data/migration.log`. Повторный запуск блокируется (exit 2).
-- [x] **Этап C — `utils/parsers.py`:** многоключевой кэш по chat_id, `chat_id=None` во всех функциях данных, merge/split users, membership по personal-файлу, admins с `scope` и эффективным рангом `min`, requests/roles по флуду, settings глобальные, `clear_cache(chat_id=None)`. Круг load→save→load идентичен, данные сверены с бэкапом (0 расхождений).
-- [x] **Этап E — мультифлуд в хендлерах:** через `ContextVar` + `FloodContextMiddleware` на всех роутерах (`handlers/__init__.py`), без правки 276 вызовов и без касания `main.py`. `config.get_flood_dir()` при `chat_id=None` берёт флуд из контекста. `handlers/utils.py` переведён на config-пути (был хардкод `data/users/...`). Для `/start` добавлен `parsers.get_global_profile()` — согласие 152-ФЗ проверяется глобально.
-- [x] **Этап F — `webapp_api.py`:** `sys.path` на `src`, пути на GENERAL-флуд, `users` читаются/пишутся через `parsers.load_users/save_users` (merge/split). Round-trip проверен: 20 юзеров, 0 расхождений с бэкапом.
-- [x] **Этап G — документация:** `GUIDE_FOR_AI.txt` — раздел 9 (карта новых путей + membership) и раздел 35 (актуальное дерево data/); старое помечено как историческое. `AI_CONTEXT.md` обновлён.
+## 6. Уязвимости (найденные помощником)
+- **Высокий:** `test_path.py` в публичном репо (ID, имя, username владельца).
+- **Высокий:** `webapp_api.py` в `.gitignore` (нельзя проверить авторизацию по репо; сейчас трекается через `-f`, но в ignore строка осталась).
+- **Высокий:** `proxy_manager.py` — отключена проверка TLS.
+- **Средний:** `config.py` — прокси по умолчанию `127.0.0.1:10808`.
+- **Средний:** `backup_utils.py` — хардкод пути Windows.
+- **Средний:** `sync_utils.py` — `get_chat_members` (нет в Bot API).
+- **Высокий (ПД):** ПРОД всё ещё содержит данные ID из претензии (см. раздел 4); ПРОД-подтверждение нельзя отправлять до чистки.
+- **Средний:** `bot/` (сторонний проект с `.env`) и `cookies.txt` лежат в рабочей папке.
 
-### Что осталось (этап 3 завершён)
-- [x] **Этап E:** мультифлуд в хендлерах через контекст (см. выше).
-- [x] **Этап F:** `webapp_api.py` — новые пути + parsers.
-- [x] **Этап G:** `GUIDE_FOR_AI.txt` (разделы 9 и 35) + этот файл.
-- [ ] Дальше — «Этап 5» (см. идеи): фоновые циклы по всем флудам, `/floods`, кросс-флуд статистика.
+## 7. Правила работы
+- Только **ТЕСТ** (`Sec_loez_bot`). ПРОД не трогаем (кроме точечных правок по согласованию).
+- `.env` не трогаем (только ЧИТАЕМ переменные). `proxy_manager.py` не трогаем. `main.py` — только при реальной необходимости и с отдельным коммитом-чекпоинтом перед правкой.
+- Правки > 4 строк — отдавать файл целиком.
+- Перед любыми правками — `git commit`-чекпоинт (точка отката). Финальный коммит — по слову владельца.
+- Атомарная запись: tmp + os.replace + .bak (через `utils/parsers.save_json`).
+- Данные личных пользователей (`data/`) — только по явному разрешению владельца (152-ФЗ/99-З); не выкладывать, не пересылать.
+- Логи и backup-ZIP при удалении ПД не трогаем (по решению владельца), но фиксируем в отчёте.
+- В конце — AI_CONTEXT.md + CHANGELOG.md и короткий отчёт (что сделано, файлы, нюансы, diff --stat).
+- Стиль общения: коротко, на ты, по делу; владелец учится (объяснять, что и почему).
+- Осторожно с edit-тулом на Windows: при `ReplaceFileW EIO (Win32 1175)` править файл одноразовым Python-скриптом (read → replace → write, newline="\n") и удалять скрипт. Shell/PowerShell в этом окружении бывает медленным — использовать timeout/background+job_output.
 
-### Ограничения текущего этапа
-- **Контекст флуда** (`src/flood_context.py`) устанавливается `middlewares/flood_context.py` на каждом роутере. Вне обработки update (скрипты, фоновые задачи, `main.py`) контекст пуст → используется `GENERAL_CHAT_ID`.
-- `RegistrationCheckMiddleware` висит на `dp.message` и выполняется ДО роутеров → проверяет согласие/админа по `GENERAL`-флуду. Юзер, который есть только во втором флуде, может получить требование пройти `/start`. Лечится в этапе 5 переносом проверки в контекст.
-- `main.py` фоновые циклы (`check_rests_loop`, нормы, авто-ресты) и `sync_roles_from_files()` — только `GENERAL_CHAT_ID`.
-- WebApp жёстко на `GENERAL_CHAT_ID` (выбор флуда — этап 5).
-- `data/logs/` и `data/roles/*.txt` остаются на месте (`main.py`/`proxy_manager.py` не трогаем).
-- `.old`-файлы и `data/_pre_migration_backup_*` не удалять до стабилизации. Git видит удаление `data/roles/roles_status.json` и `data/system/free_role_ids.json` — это переименование в `.old`, не потеря. `data/` лучше исключить из git (идея).
+## 8. Особенности прода vs теста
+- Формат данных отличается (`users.json`, роли): **прод не запустится при смене формата** — только миграции или точечные правки.
+- Глобализация данных (users_global/economy/consent) в тесте новее; в ПРОД этих полей/структур может не быть — проверять перед переносом.
+- ПРОД тоже локально: `C:\Users\olika\PycharmMiscProject\LoEZF_Bot` (Windows).
+- ПРОД использует старый формат без SQLite `queue.db`/`tasks.db` (на 20.12.2026 их нет).
+- Перенос фиксов: сначала тест → тесты → чекпоинт прода → точечная правка; если ломает формат — НЕ применять, писать «требует миграции».
+- В ПРОД есть свой `.env` (не трогать).
 
-### Идеи на будущее
-- **Этап 5:** цикл по реестру флудов для фоновых задач (ресты, нормы, синк ролей, бэкапы).
-- Команда владельца `/floods` для управления `floods.json` (подключить юзера ко второму флуду без правки файла).
-- Кросс-флуд статистика (глобальный `/stats` по всем флудам).
-- После стабилизации — удалить `.old`, `data/_pre_migration_backup_*` и deprecated-константы из `config.py`.
-- `backup_utils.py` — собирать бэкап по всем флудам из реестра.
-- WebApp: выбор флуда (сейчас жёстко GENERAL).
+## 9. Текущие задачи (приоритет)
+1. **`test_path.py` + чистка истории Git** (срочно, ПД).
+2. **ПРОД: удалить данные ID из претензии** + подтверждение пользователю; joined_at + self-check под 99-З (срочно, ПД).
+3. Спам окна чистки — проверить на ПРОД после переноса (в тесте исправлено).
+4. TLS (proxy_manager), backup-путь, sync (`get_chat_members`) — уязвимости.
+5. Дата флуда FSM, `/setinfo` — удобство.
+6. Очередь задач (TTS, модерация, уведомления) — большое.
+7. Слить тест в прод (финал, с миграциями).
 
-### Принятые архитектурные решения
-- `resolve_flood_id()`: `chat.id == GENERAL` или `chat.id` есть среди значений `floods.json` → `chat.id`; иначе `from_user.id` из реестра; не нашли → `GENERAL_CHAT_ID`.
-- `admins_global.json` — ранги 1–2; `flood_personal/{chat_id}/admins.json` — 1–3; эффективный ранг = `min`; `is_admin` = true, если есть в любом из двух.
-- Split `users.json`: global — `username, full_name, birthday, agreed_to_privacy, notify_norm, rating, custom_nickname, theme, avatar_emoji` (+неизвестные поля), personal — `role, extra, changes_count, rest, rest_end_date, invite_link, invite_expire, apply_sent, grace_until, is_fully_registered`.
-- Форматы JSON не меняются — только пути и разбиение.
-
-### ⚠️ Инцидент 29.11.2026 (для истории)
-При тестировании `add_user` в фейковый флуд `-999999` тестовое имя записалось в `users_global.json` реальному юзеру. Обнаружено сразу, профиль восстановлен из `_pre_migration_backup_2026-11-29_19-12-09/` (3 поля), сверка с бэкапом: 0 расхождений. Вывод: тестовые записи делать только на копии данных или с фиктивным uid.
-
-22. **🆕 `save_json` теперь может кинуть `RuntimeError` (02.12.2026):** на `OSError` с `winerror==5` / `errno in (5,13)` делаем 5 попыток по 1 с; после пятой — удаляем `.tmp`, `CRITICAL` и `raise`. Не-WinError5 ошибки по-прежнему `log + return False`. Вызывающий код, который не ждёт исключения, должен быть готов.
-23. **🆕 Экономика — ТОЛЬКО `users_global` (обновлено 05.12.2026):** `rating` (float, 50.0), `coins` (float, 0.0), `purchased_title` (str|null) живут только в `users_global.json`. `utils/economy.py` работает через `parsers.load_users_global() / get_user_global() / save_users_global()` и **не принимает chat_id** — membership во флуде не нужен. Старые сигнатуры с `chat_id` удалены, все вызовы (`chat_member`, `economy_commands`, `webapp_api`) обновлены. Если правишь экономику — не возвращай `load_users(chat_id)`/`get_user(uid, chat_id)`, иначе рейтинг уедет в персональные файлы флуда.
-24. **🆕 Маркеры бонусов в counters (02.12.2026):** `bonus_week` / `bonus_month` лежат в записи `message_counts.json` флуда и переживают ролловер недели (перенос в `increment_message_count`). Бонус даётся только при активности за прошлый период и 0 варнов; молчавшим — нет.
-25. **🆕 AI-модерация (02.12.2026):** только `GENERAL_CHAT_ID`, только оповещение в `ADMIN_GROUP_ID` (без санкций). Ключи: `DEEPSEEK_API_KEY` → `DEEPSEEK_API_KEY_BACKUP`, URL `DEEPSEEK_BASE_URL` (дефолт `https://api.deepseek.com/v1`). Настройка `ai_moderation_enabled` по умолчанию **False**. Cooldown 10 c/юзер, вызов в `asyncio.create_task`.
-26. **🆕 Бан — только ручной:** рейтинг −50 снимается ТОЛЬКО в ветке `бан @user` от админа (`_try_parse_warn_command`). Выход/кик юзера рейтинг не трогает; `/checknorm` — только рекомендации.
-
-## 🆕 АПДЕЙТ 02.12.2026 (З1-З5: баги + геймификация + AI)
-
-### Что сделано
-- [x] **З1 — WinError 5:** `parsers.save_json` ретраит `os.replace` 5 раз по 1 c (winerror 5 / errno 5,13), после пятой — CRITICAL + `RuntimeError`, `.tmp` удаляется. Плюс терпимость к `path` без директории.
-- [x] **З2 — datetime:** новый `utils/time_utils.py` (`MSK`, `now_msk`, `parse_msk`, `days_ago_msk`). `admin_stats` (`_parse_iso`, cutoffs, strptime), `counters.is_new_user`, `chat_member` — все даты aware Europe/Moscow.
-- [x] **З3 — геймификация/экономика:** поля `rating`/`coins`/`purchased_title`; `utils/economy.py` (сообщение +0.1R/+0.2C, норма +1R/+2C, неделя +0.5R/+1C, месяц +7R/+14C, варн −17R, бан −50R, магазин титулов); хуки в `chat_member`; `handlers/economy_commands.py` (`/rating`, `/shop`, `/buy` + RU-алиасы), роутер до `chat_member`; титулы в `/members` и WebApp; вкладки «🏆 Рейтинг»/«🛒 Магазин» + огонь-CSS.
-- [x] **З4 — AI-модерация:** `utils/ai_moderation.py` (2 ключа + fallback, base URL из env, JSON-парсинг, cooldown); только GENERAL; уведомление в админ-группу со ссылкой; настройка `ai_moderation_enabled` + кнопка в `/settings` (default off).
-- [x] **З5 — push:** хук `send_petition_notification()` в `utils/petitions_utils.py`, используется в `handlers/petitions.py`; AI-уведомление — через `ADMIN_GROUP_ID`.
-
-### Форматы JSON (новое)
-`users_global.json` — добавлены поля:
-- `rating`: float (по умолчанию 50.0), может уходить в минус
-- `coins`: float (0.0), не уходит в минус
-- `purchased_title`: `"fire" | "legend" | "floodgod" | null`
-`message_counts.json` (флуд) — служебные маркеры: `bonus_week` (ISO-дата начала недели), `bonus_month` (`YYYY-MM`).
-`system_settings.json` — `ai_moderation_enabled` (bool, default false).
-
-### Тесты
-`save_json` (2 фейла → успех; 5 → RuntimeError, tmp удалён), datetime-хелперы, economy (сообщение/норма/варн/бан/покупка/топ/бонусы активности), AI (disabled/no_key/парсинг/ссылка), WebApp (rating/shop), 17 роутеров, команды economy. Все зелёные.
-
-27. **🆕 Очередь задач (06.12.2026):** все фоновые задачи идут через `utils/task_queue.py` — ОДИН worker, последовательно. Файл `data/system/task_queue.json`, лимит 1000 (drop oldest), failed — `task_queue_failed.json` (3 попытки). Регистрация: `background/schedule.py` (`SCHEDULES` + `HANDLERS`), сами тела — `background/jobs.py`. Интервалы (06.12.2026): bot_control 30 c, network_monitor/stats_collector 300 c, check_rests/check_kicked 600 c, expire_warns 3600 c, cleanup_tick 300 c; auto_backup/tts_cleanup/sync_roles/birthdays — daily, norm_* — weekly. Одна периодическая задача на тип (дедуп в enqueue + prune в bootstrap), при ошибке — ОДИН retry, без дубля. Циклов в `main.py` больше НЕТ (удалены, стартует `task_queue.start_worker(bot)`).
-28. **🆕 Управление ботом из WebApp:** `data/system/bot_command.json` (`{"action":"restart|shutdown","requested_by","ts"}`); исполняет задача очереди `bot_control` (раз в 5 c) через `utils/bot_control.py` (`os.execl`/`os._exit`). Просроченные команды (>120 c) игнорируются.
-29. **🆕 Чистка по расписанию (06.12.2026):** настройки `cleanup_day` (Пн=0), `cleanup_hour` (0–23, UI с AM/PM), `cleanup_duration_hours=1` (фикс), `cleanup_last_notified`. `/checknorm` пускает только в это окно (если `checknorm_time_window_enabled`). `cleanup_tick` в очереди (каждые 5 мин) шлёт напоминание админам.
-30. **🆕 joined_at бэкфилл:** если `joined_at` пуст и в `daily_counts` есть активность ≥2 дней назад → ставим `now-14d` (один раз, при сообщении). Новичкам без истории — не ставим.
-31. **🆕 Пересыльщик + тикеты (06.12.2026):** отдельный бот `src/sedrikai_bot.py` (токен `SEDRIKAI_BOT_TOKEN`, нет токена → не стартует), свой Dispatcher, лог `data/logs/sedrikai_bot.log`. НЕ читает `users.json`/`admins.json`. Свои файлы: `data/system/tickets.json`, `data/system/forward_map.json`. Тикеты глобальные, после закрытия удаляются.
-32. **🆕 WebApp-поле `fire_anim_disabled`:** глобальный bool профиля; тумблер в настройках WebApp отключает летящие искры при титуле «Огонь». Искры — CSS/JS слой `#fire-embers`, Chart.js для графиков (уже был подключён).
-33. **🆕 WebApp diag/actions:** `/api/admin/diag` расширен (uptime_stats, background, integrity, proxy ping), `/api/admin/diag/chart` (day/week/month), `/api/admin/diag/action` (rank 1: backup/clear_cache/fix_integrity/selfcheck/restart_api/restart_bot/shutdown). `restart_bot`/`shutdown` НЕ убивают API — пишут `bot_command.json`.
-
-## 🆕 БОЛЬШОЙ АПДЕЙТ 06.12.2026
-
-### Что сделано
-- [x] **З1 `/help`:** пересобраны группы (Основное / Экономика / Заявки / Ресты / Калы / Админ / Диагностика / Владелец / Алиасы), добавлены `/rating /shop /buy`, петиции, кнопки «🪙 Экономика» и «🩺 Диагностика».
-- [x] **З2 WebApp:** `/api/admin/diag` (реальные uptime-статы, фон-задачи, целостность, пинг прокси), `/api/admin/diag/chart?period=day|week|month`, `/api/admin/diag/action` (rank 1: бэкап/кэш/починка/selfcheck/перезапуски/стоп). В UI: bar-график с периодами, doughnut Uptime/Bugtime/Downtime, кнопки действий, карточки background/integrity, рестайл магазина/рейтинга, летящие искры при титуле «Огонь» + тумблер `fire_anim_disabled`.
-- [x] **З3:** очередь задач (`utils/task_queue.py`, 15 типов, лимит 1000, последовательный worker, retry×3, failed-файл); ВСЕ 13 циклов `main.py` перенесены в `background/jobs.py` + удалены из `main.py`; настройки чистки (день/час/1 час фикс) + `cleanup_tick`; `joined_at` бэкфилл (активность ≥2 дней → now-14d).
-- [x] **З4 Пересыльщик + тикеты:** `src/sedrikai_bot.py` (второй Dispatcher в `main.py`), пересылка ЛС↔админ-группа (Reply, кнопка, `/reply`), тикеты FSM 3 шага, админ-меню с пагинацией, ответ/закрытие с уведомлениями, `data/system/tickets.json`. `users.json`/`admins.json` не трогаются.
-- [x] `bot/` (внешний проект с `.env`) добавлен в `.gitignore`.
-
-### Форматы JSON (новое)
-- `task_queue.json`: `{"seq":N,"dropped":N,"items":[{"id","type","payload","schedule","next_run_at","created_at","attempts"}]}`
-- `task_queue_failed.json`: `{"items":[задача + "error","failed_at"]}` (хранит 200 последних)
-- `bot_command.json`: `{"action":"restart|shutdown","requested_by":id,"ts":ISO}`
-- `tickets.json`: `{"<id>":{"id","user_id","username","full_name","subject","description","status","created_at","answered_at","answer","answered_by","closed_at"}}`
-- `forward_map.json`: `{"<message_id_в_админке>": user_id}`
-- `system_settings.json`: `cleanup_day`, `cleanup_hour`, `cleanup_duration_hours`, `cleanup_last_notified`
-- `users_global.json`: `fire_anim_disabled` (bool, false)
-
-### Ограничения / нюансы
-- Очередь последовательная: долгая задача (например, norm_reset с ожиданием до 15 мин) задерживает остальные — так и задумано.
-- Тикеты и очередь — глобальные (не по флудам).
-- `webapp_api.py` в `.gitignore` — правки WebApp живут только на диске, в git без `-f` не попадут.
-- Пересыльщик при реконнекте пересоздаёт Dispatcher → незавершённые FSM сбрасываются.
-- `bot/` — чужой проект, не трогаем и не коммитим.
-
-34. **🆕 SedrikAI: группа поддержки (08.12.2026):** пересыльщик и тикеты работают через `SUPPORT_GROUP_ID` (config, из .env), `ADMIN_GROUP_ID` больше не используется. При старте `_check_support_group()`: `get_chat` + `get_chat_member(bot)` → проверка id (`-100...`), членства и прав. Провал → warning + одно ЛС `OWNER_ID`, юзеру «поддержка временно недоступна». В `_safe_send` теперь `logger.exception` (полный traceback).
-35. **🆕 Ошибка forward_map/forward (08.12.2026):** раньше `_safe_send` терял причину — теперь traceback в `data/logs/sedrikai_bot.log`; forward_map пишется после успешной отправки.
-36. **🆕 Uptime-график (08.12.2026):** старый `/api/admin/diag/chart` (сообщения) УДАЛЁН. Новый `/api/admin/diag/uptime_chart?period=day|week|month` → `series {uptime, downtime, bugtime}` в минутах: day=24 часа (`stats_hourly.json`, хранит 48 ч), week=7 дней, month=30 дней из `stats_history.json`. `stats_tracker.add_time()` пишет в оба файла.
-37. **🆕 Команды WebApp (08.12.2026):** отдельный watcher `utils/bot_command_watcher.py` (2 c, НЕ в общей очереди). Протокол: `bot_command.json` `{id,action,requested_by,ts}` → `bot_command_result.json` `{id,action,status,message,report,ts}`. API: POST `/api/admin/diag/action` → `{id,status:"queued"}`, GET `/api/admin/diag/action/status?id=` → pending/ok/error. `restart_bot`/`shutdown` пишут результат ДО `os.execl`/`os._exit`. Команды без id или старше 120 c игнорируются.
-38. **🆕 Приватность (08.12.2026):** `utils/privacy.py`; зарегистрирован = роль не пустая/не `'0'`; админ rank 1-2 видит всё; своя карточка полная. Маскируются `id/username/full_name/custom_nickname/birthday/invite_*/extra/owner_id/coins/титул`; рейтинг/счётчики остаются. Маска — на сервере (API), не в JS: `/api/top_users`, `/api/rating/top`, `/api/roles` (добавлена auth-зависимость). `/api/profile` отдаёт `registered`.
-
-## 🆕 БАГФИКС-БАТЧ 08.12.2026
-
-### Баг 1 — SedrikAI
-- `SUPPORT_GROUP_ID` в `config.py`; все ссылки пересыльщика переведены с `ADMIN_GROUP_ID`.
-- `_check_support_group()` при старте: формат id, `get_chat`, членство и права бота; warning + одно ЛС владельцу; юзеру «поддержка временно недоступна» без спама.
-- `_safe_send` и forward: полный traceback в `data/logs/sedrikai_bot.log`; forward_map пишется только после успешной отправки.
-
-### Баг 2 — График
-- Удалён график «Сообщения» и его API. Новый grouped-bar Uptime/Bugtime/Downtime с периодами День (24 ч) / Неделя (7 дн) / Месяц (30 дн).
-- Новая почасовая агрегация `data/system/stats_hourly.json` (48 ч), дневная история не менялась. Doughnut общего итога сохранён.
-
-### Баг 3 — Кнопки диагностики
-- Отдельный watcher команд (2 c), не в общей очереди.
-- Полный цикл: API ставит команду с id → бот исполняет → результат в `bot_command_result.json` → WebApp опрашивает статус до 15 c и показывает текст результата («бэкап создан», «кэш сброшен», ошибка).
-- `restart_bot`/`shutdown` пишут результат до перезапуска; все действия — только rank 1.
-
-### Баг 4 — Приватность
-- `utils/privacy.py`: маска на уровне API для незарегистрированных (без роли), своя карточка и админ — полностью.
-- Замаскированы `/api/top_users`, `/api/rating/top`, `/api/roles` (добавлена auth-зависимость); в WebApp — «🔒 Участник» и плашка «Пройди /apply».
-- Бот: подсказки в `/members` и `/roles`; остальные не-админские команды личных данных не отдают.
-
-### Форматы JSON (новое)
-- `stats_hourly.json`: `{"YYYY-MM-DDTHH:00": {"uptime":сек,"bugtime":сек,"downtime":сек}}` (48 ч)
-- `bot_command.json`: `{"id","action","requested_by","ts"}`
-- `bot_command_result.json`: `{"id","action","status":"ok|error","message","report","ts"}`
-
-
-39. **🆕 Чистка логов очереди/вотчера (08.12.2026):** битый/без-id `bot_command.json` вотчер удаляет молча (DEBUG один раз, без .bak-фолбэка). Задачи неизвестных типов (например старый `bot_control`) выкидываются из очереди в `bootstrap` и при `pop` — без WARNING и без возврата. `parsers.save_json(..., retry_delay=0.1)` + `await asyncio.sleep(0.1)` перед retry — меньше WinError 5.
-
-40. **🆕 Двухполосная очередь (11.12.2026):** апдейты идут через `dp.update.outer_middleware(QueueMiddleware)` (`utils/update_queue.py`). Fast (`/start,/help,/about,/aboutme,/menu,/hide` + алиасы, лёгкие callback'и) — сразу; slow → `data/system/queue.db` (`updates`), воркеры (2) шардируют по `chat_id` и возвращают через `dp.feed_update(bot, update, from_queue=True)`. Антифлуд до очереди: 5/2c, 20/10c. `processing→pending` при старте; maintenance чистит done>1ч.
-41. **🆕 Планировщик на SQLite:** `utils/task_queue.py` переписан на `data/system/tasks.db` (tasks/tasks_failed/meta), публичная API та же. `task_queue.json` НЕ читается (лежит как архив). Воркеры стартуют в `main.py` после `on_startup` (`start_update_workers(dp, bot, 2)`), там же `run_manager_bot`.
-42. **🆕 Экономика в JSON:** все цены/награды/штрафы — `data/system/economy_config.json` (`utils/economy_config.py`, дефолты, mtime-кэш). `economy.py` больше не держит констант. Редактор: `GET/PUT /api/admin/economy` (rank 1) + модалка в WebApp.
-43. **🆕 Читы/расходники:** `cheats_enabled` (per-flood, default False) в `/settings`. Товары `warn_immunity` (200) и `cleanup_pass` (300) — инвентарь в глобальном профиле (`warn_immunity`,`cleanup_pass`). `warns_utils.add_warn` гасит варн при иммунитете; `checknorm_commands._build_commands` гасит санкцию при `cleanup_pass`. При выключенных читах покупка/использование запрещены, в `/shop` и WebApp товары скрыты.
-44. **🆕 Дата флуда:** `flood_created_at` в `system_settings.json` (default 2026-04-12), `/about` считает возраст, в `/settings` inline-календарь (`utils/calendar_kb.py`, callbacks `settings_fldate_*`).
-45. **🆕 joined_at бэкфилл (фикс 11.12.2026):** раньше `set_joined_at(now)` вызывался ДО проверки истории → бэкфилл не срабатывал. Теперь `utils/joined_at.ensure_joined_at`: сначала earliest из `daily_counts`; если ≥2 дней → `now-14d`, иначе now. DEBUG-логи.
-46. **🆕 Менеджер-бот (11.12.2026):** `src/manager_bot.py` (третий бот, токен `MANAGER_BOT_TOKEN`), только HTTP к FastAPI. Эндпоинты `/api/manager/floods|get_settings|update_settings`: `Authorization: Bearer <MANAGER_BOT_TOKEN>` (бот) или `X-Telegram-Init-Data` (WebApp, HMAC токеном менеджера) + creator-check через `get_chat_member`. Страница `/manager` → `src/manager_webapp.html`. Онбординг: `handlers/flood_onboarding.py` (`my_chat_member`) создаёт настройки и шлёт deep-link «⚙️ Настроить».
-47. **🆕 HTML в тикетах (11.12.2026):** всем `message.answer` с тегами в `sedrikai_bot.py` добавлен `parse_mode='HTML'`.
-48. **🆕 Логи retry (11.12.2026):** промежуточные WinError 5 — DEBUG, WARNING только на финальный провал; `save_json` принимает `Path`.
-
-## 🆕 БОЛЬШОЙ БАТЧ 11.12.2026
-
-- **Баги:** HTML parse_mode во всех тикет-сообщениях; joined_at бэкфилл починен (порядок вызова); retry-логи WinError 5 → DEBUG/WARNING только на финал.
-- **Экономика:** `economy_config.json` (цены титулов, награды, штрафы), редактор в WebApp (owner), расходники `warn_immunity`/`cleanup_pass`, тумблер «Читы» в `/settings`.
-- **Дата флуда:** `/about` + календарь в `/settings`, хранение `flood_created_at`.
-- **Очередь:** SQLite `queue.db` (две полосы, шардирование по chat_id, антифлуд, feed_update) + планировщик `tasks.db`.
-- **Менеджер-бот:** третий бот, онбординг чатов, настройка через FastAPI (`/api/manager/*`, `/manager`), HMAC initData токеном менеджера.
-- **ENV:** добавить `MANAGER_BOT_TOKEN` (и опционально `WEBAPP_API_URL`, по умолчанию `http://127.0.0.1:8000`).
-
-### Новые файлы данных
-- `data/system/queue.db` (updates), `data/system/tasks.db` (tasks/failed/meta)
-- `data/system/economy_config.json`
-- `data/system/manager_bot.log`, `data/logs/manager_bot.log`
-
-49. **🆕 Manager floods/диагностика (12.12.2026):** `/start` менеджера логирует HTTP-код/тело `GET /api/manager/floods` и статусы `get_chat_member(chat, user)`/`(chat, bot)`; при `ApiError` — честное «Не могу получить список чатов», при пустом списке — «добавь меня», при не-creator — «🔒 не владелец». `_manager_token()` нормализует кавычки/пробелы (оба процесса), лог fingerprint (`len`, `sha256[:8]`). API floods = `data/flood_personal/*` + опциональный `data/system/floods_registry.json`, дедуп, только отрицательные id.
-50. **🆕 Онбординг (12.12.2026):** `handlers/flood_onboarding.py` живёт на ОСНОВНОМ диспетчере (в менеджере его НЕТ). Основной бот при добавлении в чат создаёт dirs/настройки и шлёт кнопку «⚙️ Настроить»; username менеджера резолвится через отдельный `Bot(MANAGER_BOT_TOKEN).get_me()` (кэш).
-51. **🆕 Напоминания о чистке (12.12.2026):** `system_settings.json → cleanup_reminder` `{window_start, notified_start, notified_mid, notified_final, skipped}` (общий путь у `cleanup_tick` и callback «⏭ Скип», `utils/cleanup_reminders.py`). Этапы: start (0 мин), mid (30, +кнопка `cleanup_skip_<target>`), final (45). Флаги сбрасываются при смене окна/дня/после конца; при ошибке отправки флаг не ставится. Старый `cleanup_last_notified` не читается.
-
-52. **🆕 Перезапуск бота на Windows (12.12.2026):** `os.execl` убран (падал `OSError 12`). `diag_restart` и WebApp-кнопка только кладут `restart_bot` в `bot_command.json`; watcher закрывает сессию, запускает новый процесс через `subprocess.Popen([sys.executable, *sys.argv], creationflags=CREATE_NEW_CONSOLE|CREATE_NEW_PROCESS_GROUP)` и делает `os._exit(0)`. Перед этим `psutil.disk_usage('C:')` — <500 МБ → предупреждение юзеру/в result.
-53. **🆕 №99-З (20.12.2026):** `utils/privacy_utils.py::delete_user_data(uid)` — рекурсивная чистка всех JSON под `data/` (ключ uid, списки, объекты с `id/user_id/owner_id/voter_id/from_id`, value==uid, роли освобождаются, `.bak` перезаписывается очищенной версией), SQLite `queue.db`/`tasks.db`, TTS/voice файлы с uid; `remaining`/`backups_with_id` в отчёте; аудит `data/logs/privacy_deletions.log`. Логи и backup-zip не удаляются. ID ID из претензии удалён (был только в `forward_map.json`), повторный скан пуст.
-54. **🆕 Согласие (20.12.2026):** поля `consent_given/consent_date/consent_version/policy_notice_version` в global-профиле; `user_utils.set_consent(uid, "2.0")`. `/apply` без версии 2.0 показывает экран согласия + кнопку `apply_consent` (создаёт минимальный профиль role=0), `/start` кнопка `agree_privacy` пишет 2.0. guards: `chat_member` пишет активность (алиасы/joined_at/счётчики/economy) только если `privacy.is_registered` (есть роль); middleware пускает `/privacy` и `/deletedata` без согласия. `stats_tracker` проверен: только даты/часы + uptime/bugtime/downtime, user_id НЕТ.
-55. **🆕 `/deletedata` (20.12.2026):** `handlers/privacy_commands.py`. Незарегистрированный → сразу `delete_user_data`, ответ «✅ Данные удалены» / «У вас нет данных в боте». Зарегистрированный → заявка в `requests.json` (`kind="deletion"`, `role_key="__deletion__"`, `expires_at=+7д`) + уведомление админам (кнопки `delreq_approve_/delreq_reject_`, rank 1-2), approve → удаление + удаление заявки, reject → отказ. `/requests` показывает «🗑 Удаление» (`delreq_view_`). Просрочка 7д — `expire_deletion_requests(bot)` из `cleanup_tick`. `/clearme` переведён на `delete_user_data`. `/privacy` шлёт `PRIVACY_URL` (env, fallback `PRIVACY_POLICY_URL`). Уведомление о политике 2.0 — в `/start` и первом сообщении зарегистрированного.
-56. **🆕 `docs/privacy_update_telegraph.txt`** — дополненный текст политики для публикации (99-З, ElevenLabs США, сроки, /deletedata).
-
-## 🧭 ЧТО ДАЛЬШЕ (после P5, 29.11.2026)
-- **Этап 5:** фоновые циклы `main.py` (авто-ресты, нормы, синк ролей, бэкапы) — цикл по всем флудам из реестра, а не только GENERAL.
-- **Мультифлуд-UI:** команда `/floods` (добавить/убрать юзера из флуда), WebApp: выбор флуда (сейчас жёстко GENERAL).
-- **Онбординг во втором флуде:** `RegistrationCheckMiddleware` висит на `dp.message` до роутеров и проверяет согласие по GENERAL — для новых флудов надо перенести проверку в контекст.
-- **Чистка:** после стабилизации удалить `*.old`, `data/_pre_migration_backup_*` и deprecated-константы `config.py`.
-- **`set_bot_commands()` в `main.py`:** добавить русские команды в меню Telegram (нужно разрешение владельца на правку main.py).
-- **`.gitignore`:** `data/` исключена 29.11.2026 — проверить, что ничего нужного из data в репо не осталось (роли `*.txt` теперь только на диске).
-
-## 💡 ROADMAP: LoezF WebApp v2.0 (Утвержден 16.11.2026)
-
-1. **🕹️ Система "Голосования" в WebApp**: Коллегиальное решение по спорным заявкам.
-2. **🔔 Push-уведомления через бота**: Моментальные красивые открытки в ЛС при одобрении заявки.СДЕЛАНО!!!
-3. **🎮 Геймификация (Рейтинг)**: Страница "Топ-10 активных юзеров"ЭТО СДЕЛАННО!. (Очки к рейтингу за активность. это не сделанно!)  ✅ 02.12.2026: рейтинг/монеты/титулы, /rating, /shop, /buy, вкладки Rating/Shop в WebApp
-4. **🤖 AI-модерация**: Подключение DeepSeek/Gemini для варнов за токсичность. ✅ 02.12.2026: DeepSeek, только оповещение админов (без санкций), 2 ключа + fallback, toggle в /settings
-5. **💸 Экономика (Валюта)**: Монеты за активность. Покупка кастомных титулов. ✅ 02.12.2026: coins + 3 титула (Огонь/Легенда/Бог флуда)
-6. **Тотальный Самоконтроль (Self-Check):** `main.py` раз в час собирает стату.
-
-## 🗓️ История обновлений
-- **11.12.2026:** Багфиксы (HTML тикетов, joined_at, логи), экономика в JSON + расходники/читы + редактор, дата флуда с календарём, SQLite-очередь (2 полосы, шарды, антифлуд), менеджер-бот через FastAPI.
-- **08.12.2026:** Багфикс-батч: SedrikAI переведён на SUPPORT_GROUP_ID + самопроверка прав и traceback; uptime-график вместо сообщений (+stats_hourly); кнопки диагностики через отдельный watcher с результатом; маскировка личных данных для незарегистрированных.
-- **06.12.2026:** Большой апдейт: /help актуализирован, WebApp-диагностика (графики/действия/искры), последовательная очередь задач (все циклы main.py перенесены), расписание чистки, joined_at бэкфилл, встроенный пересыльщик SedrikAI + тикеты.
-- **05.12.2026:** economy переведена на глобальные данные: новые `parsers.load_users_global/get_user_global/save_users_global`, из `economy.*` убран `chat_id`, обновлены вызовы в `chat_member`, `economy_commands`, `webapp_api`. Экономика больше не требует membership во флуде.
-- **02.12.2026:** З1-З5: retry WinError 5, aware-даты, геймификация/экономика (rating/coins/титулы, /rating /shop /buy, WebApp Rating/Shop), AI-модерация DeepSeek с 2 ключами, хук уведомлений петиций.
-- **29.11.2026:** P2-P5 закрыты: 59 русских алиасов + группа в `/help`; Self-Check (10 проверок, `/diag` + часовой цикл); петиции (utils + handlers, 4 команды); консоль наблюдения в WebApp (7 API + терминальная вкладка).
-- **29.11.2026:** P1: починен `/checknorm` — `is_new_user` больше не считает отсутствие `joined_at` «новым»; категории по реальным `get_message_count`; в сводке видны нью/рест/без-роли.
-- **29.11.2026:** ЭТАП 3 ЗАВЕРШЁН (A-G): структура `data/` для мультифлуда, миграция (20 юзеров, 3 админа, 556 ролей, 27 заявок), `parsers` merge/split, контекст флуда через middleware, WebApp на parsers, GFA обновлён.
-- **29.11.2026:** ЭТАП 3, этап D: все утилиты на `chat_id`/`get_flood_dir()`, добавлен `flood_resolver.py`. Хендлеры импортятся и видят данные (20 юзеров, 3 админа).
-- **29.11.2026:** ЭТАП 3, этапы A+B+C: структура data/, миграция (20 юзеров, 556 ролей, 27 заявок), новый `parsers.py` с merge/split и per-chat кэшем.
-- **29.11.2026:** ЭТАП 3, этап A: обновлён `config.py` — новые пути/функции, фикс `UnicodeEncodeError`.
-- **16.11.2026:** Версия 13.0.0. WebApp v1.5 (Темы, аватарки, лента, диагностика).
-- **15.11.2026:** Версия 12.0.0. Запущен Telegram WebApp (FastAPI + Tailscale). Утвержден Roadmap v2.0.
-- **07.11.2026:** Версия 11.4.0. Интегрирован TTS (ElevenLabs). Сделан Self-Check. Внедрен строгий комплаенс 152-ФЗ.
+## 10. Полезные факты/команды
+- Запуск теста: `src/main.py` (venv: `.\.venv\Scripts\python.exe`). WebApp API: `webapp_api.py` (uvicorn).
+- Проверка синтаксиса: `python -m compileall -q src`, `python -m py_compile webapp_api.py`.
+- Поиск следов юзера: `Get-ChildItem data -Recurse -Filter *.json | Select-String "<id>"`, SQLite `queue.db`/`tasks.db`, TTS-файлы.
+- Важные env: `BOT_TOKEN, OWNER_ID, GENERAL_CHAT_ID, ADMIN_GROUP_ID, SUPPORT_GROUP_ID, SEDRIKAI_BOT_TOKEN, MANAGER_BOT_TOKEN, PRIVACY_URL, WEBAPP_API_URL, DEEPSEEK_API_KEY(_BACKUP), WEBAPP_API_URL`.
+- Алиасы команд — только в одном `Command('a','b',...)` (несколько декораторов = AND-ловушка aiogram).
+- Catch-all `@router.message()` в `chat_member.py` для команд делает `raise SkipHandler()`.
+- `html.escape(None)` падает → `utils/text_utils.esc()`.
+- Rate conflict при рестарте: старую сессию закрывать (`bot.session.close()`) перед `subprocess.Popen`.
+- Для `save_json` пути с `Path` поддержаны; для новых каталогов Windows-sandbox может запрещать запись — использовать существующие каталоги/файлы.
